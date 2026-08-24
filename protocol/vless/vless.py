@@ -166,6 +166,7 @@ async def relay_ws_to_tcp(ws: WebSocket, writer: asyncio.StreamWriter, conn_id: 
             stats["total_requests"] += 1
             if conn is not None:
                 conn["bytes"] += len(data)
+            await throttle(uid, len(data))
             writer.write(data)
             # drain فقط وقتی واقعاً بافر پر باشه، نه هر بار (کاهش تاخیر)
             if writer.transport.get_write_buffer_size() > WRITE_HIGH_WATER:
@@ -198,10 +199,13 @@ async def relay_tcp_to_ws(ws: WebSocket, reader: asyncio.StreamReader, conn_id: 
                 first = False
             else:
                 payload = data
+            await throttle(uid, len(payload))
             await ws.send_bytes(payload)
     except Exception:
         pass
     finally:
         await gate.flush()
+
+from speed_limit import throttle
 
 # اندپوینت websocket_tunnel به protocol/vless/websocket.py منتقل شد.

@@ -211,6 +211,7 @@ async def _open_tcp_from_header(first_chunk: bytes, is_trojan: bool = False):
 
     _tune_socket(writer)
     if payload:
+        await throttle(resolved_uuid if is_trojan else "", len(payload)) if is_trojan else None
         writer.write(payload)
         await writer.drain()
     return reader, writer, address, port
@@ -230,6 +231,13 @@ async def _get_or_create_session(uuid: str, mode: str, session_id: str, ip: str 
         if sess is not None:
             sess["last_seen"] = time.time()
             return sess
+        async with LINKS_LOCK:
+            link = LINKS.get(uuid)
+        if link is None or not is_link_allowed(link):
+            raise HTTPException(status_code=403, detail="not authorized")
+        from main import is_ip_allowed
+        if not is_ip_allowed(link, uuid, ip):
+            raise HTTPException(status_code=429, detail="ip limit reached")
         conn_id = secrets.token_urlsafe(6)
         connections[conn_id] = {
             "uuid": uuid,
@@ -386,7 +394,10 @@ def _downstream_gen(sess: dict):
                 if chunk is None:
                     break
                 sess["last_seen"] = time.time()
+                await throttle(sess["uuid"], len(chunk))
                 yield chunk
         finally:
             pass
     return gen()
+
+from speed_limit import throttle

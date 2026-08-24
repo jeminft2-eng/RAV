@@ -19,6 +19,7 @@ from main import (
     logger,
     save_state,
     log_activity,
+    is_ip_allowed,
 )
 from protocol.vless.vless import check_and_use, _QuotaGate
 from protocol.shadowsocks.shadowsocks import (
@@ -84,6 +85,7 @@ async def relay_tcp_to_ws(ws: WebSocket, reader: asyncio.StreamReader, stream: _
             if conn is not None:
                 conn["bytes"] += len(data)
             frame = stream.encrypt_chunk(data)
+            await throttle(uuid, len(frame))
             await ws.send_bytes(frame)
     except Exception:
         pass
@@ -94,6 +96,9 @@ async def relay_tcp_to_ws(ws: WebSocket, reader: asyncio.StreamReader, stream: _
 async def shadowsocks_ws_tunnel(ws: WebSocket):
     await ws.accept()
     ip = _ws_client_ip(ws)
+    if not is_ip_allowed(link, uuid, ip):
+        await ws.close(code=1008, reason="ip limit reached")
+        return
     conn_id = secrets.token_urlsafe(6)
     writer = None
     uuid = None
@@ -209,3 +214,4 @@ async def shadowsocks_ws_tunnel(ws: WebSocket):
                 pass
         connections.pop(conn_id, None)
         logger.info(f"🔌 SS-WS closed [{conn_id}] total={len(connections)}")
+from speed_limit import throttle

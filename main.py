@@ -603,6 +603,27 @@ def is_link_allowed(link: dict | None) -> bool:
         return False
     return True
 
+def unique_ips_for_uuid(uuid: str) -> set:
+    return {c.get("ip") for c in connections.values() if c.get("uuid") == uuid and c.get("ip")}
+
+def is_ip_allowed(link: dict | None, uuid: str, ip: str) -> bool:
+    if link is None:
+        return False
+    limit = int(link.get("ip_limit", 0) or 0)
+    if limit <= 0:
+        return True
+    ips = unique_ips_for_uuid(uuid)
+    if ip in ips:
+        return True
+    return len(ips) < limit
+
+def client_ip(request: Request) -> str:
+    fwd=request.headers.get("x-forwarded-for")
+    if fwd: return fwd.split(",")[0].strip()
+    real=request.headers.get("x-real-ip")
+    if real: return real.strip()
+    return request.client.host if request.client else "نامشخص"
+
 def fmt_bytes(b: int) -> str:
     if b < 1024: return f"{b} B"
     if b < 1024**2: return f"{b/1024:.1f} KB"
@@ -1548,6 +1569,15 @@ async def _create_link_core(body: dict) -> dict:
         fp_val = "chrome"
 
     uid = generate_uuid()
+    try:
+        ip_limit = max(0, int(body.get("ip_limit") or 0))
+    except (TypeError, ValueError):
+        ip_limit = 0
+    try:
+        speed_value = float(body.get("speed_limit_value") or 0)
+    except (TypeError, ValueError):
+        speed_value = 0
+    speed_limit_bytes = 0 if speed_value <= 0 else parse_size_to_bytes(speed_value, body.get("speed_limit_unit") or "MBIT")
     link_data = {
         "label": label,
         "limit_bytes": limit_bytes,
@@ -1561,9 +1591,9 @@ async def _create_link_core(body: dict) -> dict:
         "is_default": False,
         "sub_id": sub_id,
         "protocol": protocol,
-        "ip_limit": max(0, int(body.get("ip_limit") or 0)),
-        "speed_limit_mbps": max(0.0, float(body.get("speed_limit_value") or 0)),
         "ad_tag": None,
+        "ip_limit": ip_limit,
+        "speed_limit_bytes": speed_limit_bytes,
     }
 
     if protocol == "mtproto":
@@ -1756,10 +1786,16 @@ async def update_link(uid: str, request: Request, _=Depends(require_auth)):
             fp_val = str(body["fingerprint"]).strip()
             link["fingerprint"] = fp_val if fp_val in ("chrome", "firefox", "ios") else "chrome"
         if "ip_limit" in body:
-            link["ip_limit"] = max(0, int(body.get("ip_limit") or 0))
+            try: link["ip_limit"] = max(0, int(body.get("ip_limit") or 0))
+            except (TypeError, ValueError): link["ip_limit"] = 0
         if "speed_limit_value" in body:
-            link["speed_limit_mbps"] = max(0.0, float(body.get("speed_limit_value") or 0))
-        if any(k in body for k in ("label", "note", "limit_value", "expires_days", "alpn", "fingerprint")):
+            try: sv=float(body.get("speed_limit_value") or 0)
+            except (TypeError, ValueError): sv=0
+            link["speed_limit_bytes"] = 0 if sv <= 0 else parse_size_to_bytes(sv, body.get("speed_limit_unit") or "MBIT")
+            try:
+                from speed_limit import reset_bucket; reset_bucket(uid)
+            except Exception: pass
+        if any(k in body for k in ("label", "note", "limit_value", "expires_days", "alpn", "fingerprint", "ip_limit", "speed_limit_value")):
             log_activity("link", f"کانفیگ «{link['label']}» ویرایش شد", "info")
         new_sub = body.get("sub_id", "UNCHANGED")
         if new_sub != "UNCHANGED":

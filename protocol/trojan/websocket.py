@@ -19,6 +19,7 @@ from main import (
     logger,
     schedule_save,
     log_activity,
+    is_ip_allowed,
 )
 from protocol.trojan.trojan import (
     RELAY_BUF,
@@ -48,6 +49,7 @@ async def _relay_ws_to_tcp(ws: WebSocket, writer: asyncio.StreamWriter, conn_id:
             stats["total_requests"] += 1
             if conn is not None:
                 conn["bytes"] += len(data)
+            await throttle(uuid, len(data))
             writer.write(data)
             # drain فقط وقتی واقعاً بافر پر باشه، نه هر بار
             if writer.transport.get_write_buffer_size() > WRITE_HIGH_WATER:
@@ -76,6 +78,7 @@ async def _relay_tcp_to_ws(ws: WebSocket, reader: asyncio.StreamReader, conn_id:
                 break
             if conn is not None:
                 conn["bytes"] += len(data)
+            await throttle(uuid, len(data))
             await ws.send_bytes(data)
     except Exception:
         pass
@@ -90,6 +93,9 @@ async def trojan_ws_tunnel(ws: WebSocket):
     """
     await ws.accept()
     ip = _ws_client_ip(ws)
+    if not is_ip_allowed(link, uuid, ip):
+        await ws.close(code=1008, reason="ip limit reached")
+        return
     conn_id = secrets.token_urlsafe(6)
     writer = None
     uuid = None
@@ -172,3 +178,4 @@ async def trojan_ws_tunnel(ws: WebSocket):
                 pass
         connections.pop(conn_id, None)
         logger.info(f"🔌 Trojan-WS closed [{conn_id}] total={len(connections)}")
+from speed_limit import throttle

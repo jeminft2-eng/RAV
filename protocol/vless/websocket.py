@@ -20,6 +20,7 @@ from main import (
     is_link_allowed,
     save_state,
     log_activity,
+    is_ip_allowed,
 )
 from protocol.vless.vless import (
     _ws_client_ip,
@@ -29,6 +30,7 @@ from protocol.vless.vless import (
     relay_ws_to_tcp,
     relay_tcp_to_ws,
 )
+from speed_limit import throttle
 
 
 async def websocket_tunnel(ws: WebSocket, uuid: str):
@@ -43,6 +45,9 @@ async def websocket_tunnel(ws: WebSocket, uuid: str):
         return
 
     ip = _ws_client_ip(ws)
+    if not is_ip_allowed(link, uuid, ip):
+        await ws.close(code=1008, reason="ip limit reached")
+        return
     conn_id = secrets.token_urlsafe(6)
     connections[conn_id] = {
         "uuid": uuid,

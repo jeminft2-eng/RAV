@@ -68,6 +68,7 @@ async def stream_up_upload(uuid: str, session_id: str, request: Request):
 
             if writer.is_closing():
                 raise ConnectionError("transport closing")
+            await throttle(uuid, len(chunk))
             writer.write(chunk)
             if flow.should_drain(writer.transport.get_write_buffer_size()):
                 await flow.drain(writer)
@@ -83,3 +84,4 @@ async def stream_up_upload(uuid: str, session_id: str, request: Request):
 
     await gate.flush()
     return {"ok": True}
+from speed_limit import throttle

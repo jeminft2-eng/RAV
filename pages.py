@@ -9,8 +9,7 @@ LOGIN_HTML = r"""<!DOCTYPE html>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-<style>body.modal-open{overflow:hidden}.modal-bg.open{overscroll-behavior:contain}
-
+<style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{
   --bg:#080B14;--bg2:#0D1220;--card:rgba(13,18,32,0.86);--card-in:rgba(255,255,255,0.02);
@@ -194,6 +193,8 @@ input:focus~.ic-lock{color:var(--accent2);animation:wiggle .4s ease}
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.001s !important;animation-iteration-count:1 !important}
 }
+@media(max-width:768px){.node-hero-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.node-metric{min-width:0;padding:11px 9px}.node-metric-val{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cfg-actions{flex-wrap:wrap}}
+@media(max-width:420px){.node-hero-metrics{grid-template-columns:1fr 1fr}.node-metric-val{font-size:16px}.toast{bottom:14px;font-size:11.5px;padding:9px 13px}}
 </style>
 </head>
 <body>
@@ -416,7 +417,7 @@ a{color:inherit;text-decoration:none}
 .tb-title i{color:var(--accent);font-size:20px}
 .tb-sub{font-size:11px;color:var(--t3);margin-top:4px}
 .tb-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.badge{font-size:10px;padding:3px 10px;border-radius:20px;font-weight:700;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.badge{font-size:10px;padding:3px 10px;border-radius:20px;font-weight:700;display:inline-flex;align-items:center;gap:5px;white-space:normal;max-width:min(560px,calc(100vw - 28px));width:max-content;overflow-wrap:anywhere;text-align:center;line-height:1.55}
 .bg-green{background:var(--green-bg);color:var(--green-t)}
 .bg-blue{background:var(--accent-d);color:var(--accent2)}
 .bg-amber{background:var(--amber-bg);color:var(--amber-t)}
@@ -895,7 +896,8 @@ a{color:inherit;text-decoration:none}
 .lrow-check{width:16px;height:16px;border-radius:4px;cursor:pointer;accent-color:var(--accent)}
 .lrow-label{flex:1;font-size:12px;color:var(--t1)}
 .lrow-badge{font-size:9px;padding:2px 7px;border-radius:5px;background:var(--green-bg);color:var(--green-t);font-weight:700}
-.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(40px);background:var(--card);border:1px solid var(--card-b);color:var(--t1);border-radius:10px;padding:10px 18px;font-size:12.5px;opacity:0;transition:all .25s;z-index:999;pointer-events:none;display:flex;align-items:center;gap:8px;box-shadow:var(--shadow);white-space:normal;max-width:min(560px,calc(100vw - 28px));width:max-content;overflow-wrap:anywhere;text-align:center;line-height:1.55}
+body.modal-open{overflow:hidden}.modal-bg.open{overscroll-behavior:contain}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(40px);background:var(--card);border:1px solid var(--card-b);color:var(--t1);border-radius:10px;padding:10px 18px;font-size:12.5px;opacity:0;transition:all .25s;z-index:999;pointer-events:none;display:flex;align-items:center;gap:8px;box-shadow:var(--shadow);white-space:nowrap}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .toast.ok{border-color:rgba(16,185,129,.3);background:var(--green-bg);color:var(--green-t)}
 .toast.err{border-color:rgba(239,68,68,.3);background:var(--red-bg);color:var(--red-t)}
@@ -953,6 +955,7 @@ a{color:inherit;text-decoration:none}
 .utxt{font-size:10px;color:var(--t3);display:flex;justify-content:space-between}
 .cfg-exp-col{flex-shrink:0;min-width:110px}
 .cfg-badges-col{display:flex;flex-direction:column;gap:5px;flex-shrink:0;align-items:flex-end}
+.cfg-meta-chip{display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border:1px solid var(--card-b);border-radius:7px;color:var(--t3);font-size:9.5px;line-height:1;white-space:nowrap}.cfg-meta-chip i{font-size:11px;color:var(--accent)}
 .cfg-actions{display:flex;gap:5px;flex-shrink:0}
 .proto-chip{font-size:9px;padding:3px 8px;border-radius:6px;font-weight:700;white-space:nowrap}
 .pc-ws{background:var(--accent-d);color:var(--accent2)}
@@ -1143,11 +1146,6 @@ a{color:inherit;text-decoration:none}
   .cfg-exp-col{min-width:0}
   .cfg-badges-col{flex-direction:row;align-items:center;flex-wrap:wrap}
   .cfg-actions{flex-wrap:wrap;border-top:1px solid var(--card-b);padding-top:10px;margin-top:2px;width:100%}
-  .node-hero-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .node-metric{min-width:0;padding:11px 9px}
-  .node-metric-val{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-}
-@media(max-width:420px){.node-hero-metrics{grid-template-columns:1fr 1fr}.node-metric-label,.node-metric-sub{font-size:8.5px}.node-metric-val{font-size:16px}.toast{bottom:14px;font-size:11.5px;padding:9px 13px}}
 }
 
 /* ══════ اتصالات فعال با IP ══════ */
@@ -1701,6 +1699,16 @@ a{color:inherit;text-decoration:none}
             <span class="cm-pill" onclick="cmExpiry(7,this)">۷ روز</span>
             <span class="cm-pill active" onclick="cmExpiry(30,this)">۳۰ روز</span>
             <span class="cm-pill" onclick="cmExpiry(90,this)">۹۰ روز</span>
+          </div>
+        </div>
+        <div class="cm-row2">
+          <div class="cm-field"><label><i class="ti ti-users"></i> محدودیت IP هم‌زمان</label>
+            <input class="cm-input" id="nl-iplimit" type="number" min="0" step="1" value="0" placeholder="0 = نامحدود">
+            <div class="cm-pills"><span class="cm-pill active" onclick="cmIpLimit(0,this)">نامحدود</span><span class="cm-pill" onclick="cmIpLimit(1,this)">۱</span><span class="cm-pill" onclick="cmIpLimit(2,this)">۲</span><span class="cm-pill" onclick="cmIpLimit(5,this)">۵</span></div>
+          </div>
+          <div class="cm-field"><label><i class="ti ti-gauge"></i> محدودیت سرعت</label>
+            <div class="cm-row2" style="grid-template-columns:1fr .8fr"><input class="cm-input" id="nl-speed" type="number" min="0" step="0.5" value="0" placeholder="0 = نامحدود"><select class="cm-input" id="nl-speed-unit"><option value="MBIT">Mbps</option><option value="KB">KB/s</option><option value="MB">MB/s</option></select></div>
+            <div class="cm-pills"><span class="cm-pill active" onclick="cmSpeed(0,this)">نامحدود</span><span class="cm-pill" onclick="cmSpeed(2,this)">۲ Mbps</span><span class="cm-pill" onclick="cmSpeed(5,this)">۵ Mbps</span><span class="cm-pill" onclick="cmSpeed(10,this)">۱۰ Mbps</span></div>
           </div>
         </div>
       </div>
@@ -2446,9 +2454,15 @@ a{color:inherit;text-decoration:none}
         <div class="modal-v2-field" style="flex:1"><label><i class="ti ti-database"></i> سهمیه (0 = نامحدود)</label><input class="modal-v2-input" id="el-val" type="number" min="0" step="0.1"></div>
         <div class="modal-v2-field" style="flex:.6"><label><i class="ti ti-ruler"></i> واحد</label><select class="modal-v2-input fs" id="el-unit"><option value="GB">GB</option><option value="MB">MB</option></select></div>
       </div>
-      <div class="modal-v2-field"><label><i class="ti ti-calendar-time"></i> انقضا (روز از الان؛ خالی = حفظ فعلی، 0 = نامحدود)</label><input class="modal-v2-input" id="el-exp" type="number" min="0" step="1"></div>
+      <div class="modal-v2-field"><label><i class="ti ti-calendar-time"></i> انقضا (خالی = حفظ فعلی، 0 = نامحدود)</label><input class="modal-v2-input" id="el-exp" type="number" min="0" step="1"></div>
+      <div class="form-row" style="display:flex;gap:10px"><div class="modal-v2-field" style="flex:1"><label><i class="ti ti-folders"></i> گروه ساب</label><select class="modal-v2-input fs" id="el-sub"><option value="">— بدون گروه —</option></select></div><div class="modal-v2-field" style="flex:1"><label><i class="ti ti-toggle-right"></i> وضعیت</label><select class="modal-v2-input fs" id="el-active"><option value="1">فعال</option><option value="0">غیرفعال</option></select></div></div>
+      <div class="form-row" style="display:flex;gap:10px"><div class="modal-v2-field" style="flex:1"><label><i class="ti ti-transfer"></i> ALPN</label><input class="modal-v2-input" id="el-alpn" placeholder="h2,http/1.1"></div><div class="modal-v2-field" style="flex:1"><label><i class="ti ti-fingerprint"></i> Fingerprint</label><select class="modal-v2-input fs" id="el-fp"><option value="chrome">Chrome</option><option value="firefox">Firefox</option><option value="ios">iOS / Safari</option></select></div></div>
+      <div class="form-row" style="display:flex;gap:10px">
+        <div class="modal-v2-field" style="flex:1"><label><i class="ti ti-users"></i> محدودیت IP</label><input class="modal-v2-input" id="el-iplimit" type="number" min="0" step="1"></div>
+        <div class="modal-v2-field" style="flex:1"><label><i class="ti ti-gauge"></i> سرعت (Mbps)</label><input class="modal-v2-input" id="el-speed" type="number" min="0" step="0.5"></div>
+      </div>
       <div class="modal-v2-field" style="margin-bottom:0"><label><i class="ti ti-note"></i> یادداشت</label><input class="modal-v2-input" id="el-note"></div>
-      <div class="modal-v2-hint" style="margin-top:11px"><i class="ti ti-info-circle"></i><span>خالی = حفظ تاریخ فعلی؛ عدد مثبت = تنظیم از همین لحظه؛ ۰ = بدون انقضا.</span></div>
+      <div class="modal-v2-hint" style="margin-top:11px"><i class="ti ti-info-circle"></i><span>برای حفظ انقضای فعلی، فیلد انقضا را صفر بگذارید.</span></div>
       <div class="modal-v2-footer">
         <button class="modal-v2-btn-cancel" onclick="closeModal('modal-edit-link')">انصراف</button>
         <button class="modal-v2-btn-submit" onclick="saveEditLink()"><i class="ti ti-check"></i> ذخیره تغییرات</button>
@@ -2481,6 +2495,8 @@ a{color:inherit;text-decoration:none}
     <div class="nav-it" data-pg="subscriptions"><i class="ti ti-rss"></i> سابسکریپشن</div>
     <div class="nav-it" data-pg="traffic"><i class="ti ti-chart-area"></i> ترافیک</div>
     <div class="nav-it" data-pg="connections"><i class="ti ti-plug-connected"></i> اتصالات <span class="nav-badge" id="conns-nb">0</span></div>
+    <div class="nav-it" data-pg="security"><i class="ti ti-shield-lock"></i> امنیت</div>
+    <div class="nav-it" data-pg="testws"><i class="ti ti-wifi"></i> تست WebSocket</div>
     <div class="nav-it" data-pg="nodes"><i class="ti ti-topology-star-3"></i> نود <span class="nav-badge" id="nodes-nb">0</span></div>
     <div class="nav-sec">سیستم</div>
     <div class="nav-it" data-pg="backup"><i class="ti ti-database-export"></i> بکاپ‌گیری</div>
@@ -2557,7 +2573,7 @@ a{color:inherit;text-decoration:none}
 <section class="pg" id="pg-links">
   <div class="topbar">
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:16px">
-      <button class="btn btn-p" onclick="openModal('modal-create-link')">
+      <button class="btn btn-p" onclick="openCreateLinkModal()">
         <i class="ti ti-square-rounded-plus"></i> ساخت کانفیگ جدید
       </button>
       <button class="btn btn-g" style="margin-right:14px" onclick="openModal('modal-bot-tcp-proxy');btpCheckTokenState()">
@@ -2892,6 +2908,39 @@ a{color:inherit;text-decoration:none}
     </div>
   </div>
 </section>
+<section class="pg" id="pg-security">
+  <div class="topbar"><div><div class="tb-title"><i class="ti ti-shield-lock"></i> امنیت</div><div class="tb-sub">وضعیت احراز هویت، TLS، محدودیت‌ها و کنترل دسترسی</div></div></div>
+  <div class="g2">
+    <div class="card"><div class="card-title"><i class="ti ti-lock"></i> حفاظت پنل</div>
+      <div class="sr"><span class="sr-k"><i class="ti ti-certificate"></i> TLS / HTTPS</span><span class="sr-v" style="color:var(--green-t)">● فعال</span></div>
+      <div class="sr"><span class="sr-k"><i class="ti ti-cookie"></i> نشست امن</span><span class="sr-v">HttpOnly Session</span></div>
+      <div class="sr"><span class="sr-k"><i class="ti ti-key"></i> تغییر رمز</span><span class="sr-v">از بخش تنظیمات</span></div>
+      <div class="sr"><span class="sr-k"><i class="ti ti-database"></i> Backup</span><span class="sr-v" style="color:var(--green-t)">● رمزگذاری‌شده/هش‌شده</span></div>
+    </div>
+    <div class="card"><div class="card-title"><i class="ti ti-shield-check"></i> کنترل دسترسی کانفیگ</div>
+      <div class="sr"><span class="sr-k"><i class="ti ti-toggle-right"></i> فعال/غیرفعال</span><span class="sr-v" style="color:var(--green-t)">● فعال</span></div>
+      <div class="sr"><span class="sr-k"><i class="ti ti-gauge"></i> سهمیه</span><span class="sr-v" style="color:var(--green-t)">● فعال</span></div>
+      <div class="sr"><span class="sr-k"><i class="ti ti-users"></i> محدودیت IP</span><span class="sr-v" style="color:var(--green-t)">● فعال</span></div>
+      <div class="sr"><span class="sr-k"><i class="ti ti-speedometer"></i> محدودیت سرعت</span><span class="sr-v" style="color:var(--green-t)">● فعال</span></div>
+    </div>
+  </div>
+</section>
+<section class="pg" id="pg-testws">
+  <div class="topbar"><div><div class="tb-title"><i class="ti ti-wifi"></i> تست WebSocket</div><div class="tb-sub">تست واقعی اتصال VLESS / WebSocket با یک UUID فعال</div></div></div>
+  <div class="card" style="max-width:760px">
+    <div class="cl amber" style="margin-top:0;margin-bottom:14px"><i class="ti ti-alert-triangle"></i><span>فقط UUID فعال را تست کنید. این ابزار برای تشخیص سریع احراز هویت و اتصال WS است و تست XHTTP را انجام نمی‌دهد.</span></div>
+    <div class="form-row" style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap">
+      <input class="fi" id="ws-uuid" placeholder="UUID کانفیگ فعال" style="flex:1;min-width:240px;direction:ltr">
+      <button class="btn btn-p" onclick="wsConn()"><i class="ti ti-plug-connected"></i> اتصال</button>
+      <button class="btn btn-d" onclick="wsDisc()"><i class="ti ti-plug-x"></i> قطع</button>
+    </div>
+    <div class="form-row" style="display:flex;gap:10px;margin-bottom:12px">
+      <input class="fi" id="ws-msg" placeholder="پیام تست..." style="flex:1;direction:ltr">
+      <button class="btn btn-o" onclick="wsSend()"><i class="ti ti-send"></i> ارسال</button>
+    </div>
+    <div id="ws-log" style="background:rgba(0,0,0,.3);border:1px solid var(--card-b);border-radius:10px;padding:14px;height:250px;overflow:auto;font-family:ui-monospace,monospace;font-size:10.5px;line-height:1.9"><p style="color:var(--t3)">منتظر اتصال...</p></div>
+  </div>
+</section>
 <section class="pg" id="pg-backup">
   <div class="topbar">
     <div><div class="tb-title"><i class="ti ti-database-export"></i> بکاپ‌گیری و بازیابی</div><div class="tb-sub">دانلود کامل اطلاعات پنل یا بازگردانی از یک فایل بکاپ قبلی</div></div>
@@ -3080,10 +3129,11 @@ function navTo(name){
 }
 document.querySelectorAll('.nav-it').forEach(el=>el.addEventListener('click',()=>navTo(el.dataset.pg)));
 let _activeModalId=null,_modalPreviousFocus=null;
-function openModal(id){const el=document.getElementById(id);if(!el)return;_modalPreviousFocus=document.activeElement;_activeModalId=id;el.classList.add('open');el.setAttribute('aria-hidden','false');el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');document.body.classList.add('modal-open');requestAnimationFrame(()=>{const f=el.querySelector('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])');if(f)f.focus({preventScroll:true})})}
-function closeModal(id){const el=document.getElementById(id);if(!el)return;el.classList.remove('open');el.setAttribute('aria-hidden','true');el.removeAttribute('aria-modal');if(_activeModalId===id){const p=_modalPreviousFocus;_activeModalId=null;_modalPreviousFocus=null;if(p&&p.focus)requestAnimationFrame(()=>p.focus({preventScroll:true}))}if(!document.querySelector('.modal-bg.open'))document.body.classList.remove('modal-open')}
-document.addEventListener('keydown',e=>{const open=document.querySelector('.modal-bg.open');if(!open)return;if(e.key==='Escape'){e.preventDefault();closeModal(open.id);return}if(e.key==='Tab'){const fs=[...open.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])')].filter(x=>x.offsetParent!==null);if(!fs.length)return;const a=fs[0],b=fs[fs.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();b.focus()}else if(!e.shiftKey&&document.activeElement===b){e.preventDefault();a.focus()}}});
-document.querySelectorAll('.modal-bg').forEach(bg=>bg.addEventListener('click',e=>{if(e.target===bg)closeModal(bg.id)}));
+function _syncModalBodyLock(){document.body.classList.toggle('modal-open',!!document.querySelector('.modal-bg.open'))}
+function openModal(id){const el=document.getElementById(id);if(!el)return;_modalPreviousFocus=document.activeElement;_activeModalId=id;el.classList.add('open');el.setAttribute('aria-hidden','false');el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');document.body.classList.add('modal-open');requestAnimationFrame(()=>{const f=el.querySelector('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])');if(f)f.focus({preventScroll:true})})}
+function closeModal(id){const el=document.getElementById(id);if(!el)return;el.classList.remove('open');el.setAttribute('aria-hidden','true');el.removeAttribute('aria-modal');if(_activeModalId===id){const p=_modalPreviousFocus;_activeModalId=null;_modalPreviousFocus=null;if(p&&typeof p.focus==='function')requestAnimationFrame(()=>p.focus({preventScroll:true}))}_syncModalBodyLock()}
+document.addEventListener('keydown',e=>{const open=document.querySelector('.modal-bg.open');if(!open)return;if(e.key==='Escape'){e.preventDefault();closeModal(open.id);return}if(e.key==='Tab'){const fs=[...open.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])')].filter(x=>x.offsetParent!==null);if(!fs.length)return;const first=fs[0],last=fs[fs.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
+document.addEventListener('click',e=>{const bg=e.target.closest('.modal-bg.open');if(bg&&e.target===bg)closeModal(bg.id)});
 let supportDevDismissCount=0;
 const supportDevDismissTexts=['د اخه مگه دست خودته:(','نکن مشتی نداریمااااا'];
 function handleSupportDevDismiss(){
@@ -3219,6 +3269,8 @@ async function loadLinks(){
     grid.innerHTML=(zeusExists?zeusCardHtml(zeusStatus):'')+links.map(l=>{
   const isNode=!!l._nodeId;
   const lim=l.limit_bytes===0?'∞':fmtB(l.limit_bytes);
+  const ipLim=l.ip_limit>0?('IP '+toFa(l.ip_limit)):'IP ∞';
+  const spd=l.speed_limit_bytes>0?((l.speed_limit_bytes*8/1024/1024).toFixed(1)+' Mbps'):'سرعت ∞';
   const pct=l.limit_bytes===0?0:Math.min(100,l.used_bytes/l.limit_bytes*100);
   const bc=pct>90?'var(--red)':pct>70?'var(--amber)':'var(--accent)';
   const allowed=l.active&&!l.expired;
@@ -3257,10 +3309,10 @@ async function loadLinks(){
         ${isMt && !l.mtproto_public_host && l.mtproto_public_pending ? `<span class="cfg-sub-tag" style="color:var(--amber-t)"><i class="ti ti-loader-2" style="animation:spin 1s linear infinite"></i> در حال ساخت TCP Proxy عمومی...</span>` : ''}
         ${isMt && !l.mtproto_public_host && !l.mtproto_public_pending && !l.mtproto_manual_port ? `<span class="cfg-sub-tag" style="color:var(--red-t)"><i class="ti ti-alert-triangle"></i> بدون TCP Proxy عمومی — لینک کار نمی‌کند</span>` : ''}
         ${l.sub_id&&allSubsList.find(s=>s.sub_id===l.sub_id)?`<span class="cfg-sub-tag"><i class="ti ti-folder"></i> ${esc(allSubsList.find(s=>s.sub_id===l.sub_id).name)}</span>`:''}
+        <span class="cfg-meta-chip"><i class="ti ti-users"></i>${ipLim}</span><span class="cfg-meta-chip"><i class="ti ti-gauge"></i>${spd}</span>
       </div>
       <div class="cfg-divider-v"></div>
       <div class="cfg-actions">
-        <div class="cfg-actions">
         <button class="tog${allowed?' on':''}" onclick="toggleActive('${l.uuid}',${!l.active}${isNode?`,'${l._nodeId}'`:''})" title="فعال/غیرفعال"></button>
         ${!isNode?adBtn:''}
         <button class="btn btn-sm btn-g btn-icon" onclick="copyText('${esc(l.vless_link)}').then(()=>toast('لینک کپی شد','ok'))" title="کپی لینک"><i class="ti ti-copy"></i></button>
@@ -3272,7 +3324,6 @@ async function loadLinks(){
         ${!isNode?`<button class="btn btn-sm btn-amber btn-icon" onclick="openEditLink('${l.uuid}')" title="ویرایش"><i class="ti ti-edit"></i></button>`:`<button class="btn btn-sm btn-amber btn-icon" onclick="openEditLink('${l.uuid}','${l._nodeId}')" title="ویرایش از راه دور"><i class="ti ti-edit"></i></button>`}
         <button class="btn btn-sm btn-g btn-icon" onclick="resetUsage('${l.uuid}'${isNode?`,'${l._nodeId}'`:''})" title="ریست مصرف"><i class="ti ti-rotate"></i></button>
         <button class="btn btn-sm btn-d btn-icon" onclick="deleteLink('${l.uuid}'${isNode?`,'${l._nodeId}'`:''})" title="حذف"><i class="ti ti-trash"></i></button>
-      </div>
       </div>
     </div>
   </div>`;
@@ -3526,11 +3577,18 @@ function onNlTargetChange(){
   }
   document.getElementById('nl-sub-wrap').style.display='';
 }
+async function copyText(text){try{const value=String(text??'');if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(value);return}const ta=document.createElement('textarea');ta.value=value;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();if(!document.execCommand('copy'))throw new Error('copy failed');ta.remove()}catch(e){toast('کپی انجام نشد؛ دسترسی Clipboard را بررسی کنید','err');throw e}}
+function cmIpLimit(n,el){document.getElementById('nl-iplimit').value=n;document.querySelectorAll('#nl-iplimit').forEach(()=>{});el.parentElement.querySelectorAll('.cm-pill').forEach(x=>x.classList.remove('active'));el.classList.add('active')}
+function cmSpeed(n,el){document.getElementById('nl-speed').value=n;document.getElementById('nl-speed-unit').value='MBIT';el.parentElement.querySelectorAll('.cm-pill').forEach(x=>x.classList.remove('active'));el.classList.add('active')}
+function openCreateLinkModal(){['nl-label','nl-val','nl-exp','nl-note','nl-mtproto-port','nl-mtproto-domain','nl-mtproto-public-host','nl-mtproto-public-port','nl-iplimit','nl-speed'].forEach(id=>{const e=document.getElementById(id);if(e)e.value=(id==='nl-iplimit'||id==='nl-speed')?'0':''});const u=document.getElementById('nl-unit');if(u)u.value='GB';const su=document.getElementById('nl-speed-unit');if(su)su.value='MBIT';document.querySelectorAll('#exp-chips .cm-pill,#quota-chips .cm-pill,#nl-iplimit ~ .cm-pills .cm-pill').forEach(x=>x.classList.remove('active'));openModal('modal-create-link')}
 async function createLink(){
   const label=document.getElementById('nl-label').value.trim()||'کانفیگ جدید';
   const val=document.getElementById('nl-val').value;
   const unit=document.getElementById('nl-unit').value;
   const exp=document.getElementById('nl-exp').value;
+  const ip_limit=Number(document.getElementById('nl-iplimit').value)||0;
+  const speed_limit_value=Number(document.getElementById('nl-speed').value)||0;
+  const speed_limit_unit=document.getElementById('nl-speed-unit').value||'MBIT';
   const note=document.getElementById('nl-note').value.trim();
   const targetEl=document.getElementById('nl-target');
   const nodeId=targetEl?targetEl.value:'';
@@ -3547,20 +3605,58 @@ async function createLink(){
   const ss_cipher = isSs ? (document.getElementById('nl-ss-cipher').value || 'chacha20-ietf-poly1305') : null;
   try{
     const url = nodeId ? ('/api/nodes/'+nodeId+'/links') : '/api/links';
-    const r=await authF(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({label,limit_value:val||0,limit_unit:unit,expires_days:exp||0,note,sub_id,protocol,mtproto_port,mtproto_domain,mtproto_public_host,mtproto_public_port,alpn,fingerprint,ss_cipher})});
+    const r=await authF(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({label,limit_value:val||0,limit_unit:unit,expires_days:exp||0,note,sub_id,protocol,mtproto_port,mtproto_domain,mtproto_public_host,mtproto_public_port,alpn,fingerprint,ss_cipher,ip_limit,speed_limit_value,speed_limit_unit})});
     if(!r.ok){
       const d=await r.json().catch(()=>({}));
       throw new Error(d.detail||'failed');
     }
-    ['nl-label','nl-val','nl-exp','nl-note','nl-mtproto-port','nl-mtproto-domain','nl-mtproto-public-host','nl-mtproto-public-port'].forEach(id=>document.getElementById(id).value='');
+    ['nl-label','nl-val','nl-exp','nl-note','nl-mtproto-port','nl-mtproto-domain','nl-mtproto-public-host','nl-mtproto-public-port','nl-iplimit','nl-speed'].forEach(id=>document.getElementById(id).value='');
     toast(isMt ? 'پروکسی ساخته شد ✓' : (nodeId?'کانفیگ روی نود ساخته شد ✓':'کانفیگ ساخته شد ✓'),'ok');
     loadLinks();
   }catch(e){toast('✗ '+(e.message||'خطا (شاید کلید این نود اجازه‌ی ساخت از راه دور ندارد)'),'err')}
 }
 
 
-function openEditLink(uuid,nodeId){const l=allLinksList.find(x=>x.uuid===uuid&&(nodeId?x._nodeId===nodeId:!x._nodeId));if(!l)return;document.getElementById('el-uuid').value=uuid;document.getElementById('el-node-id').value=nodeId||'';const n=document.getElementById('el-node-notice');if(nodeId){n.style.display='';n.innerHTML=`<span class="node-origin"><i class="ti ti-topology-star-3"></i> ویرایش از راه دور روی نود: ${esc(l._nodeName)}</span>`}else n.style.display='none';document.getElementById('el-label').value=l.label||'';document.getElementById('el-note').value=l.note||'';if(l.limit_bytes===0){document.getElementById('el-val').value='';document.getElementById('el-unit').value='GB'}else if(l.limit_bytes%(1024*1024*1024)===0){document.getElementById('el-val').value=l.limit_bytes/(1024*1024*1024);document.getElementById('el-unit').value='GB'}else{document.getElementById('el-val').value=Math.round(l.limit_bytes/1024/1024);document.getElementById('el-unit').value='MB'}document.getElementById('el-exp').value='';openModal('modal-edit-link')}
-async function saveEditLink(){const uuid=document.getElementById('el-uuid').value,nodeId=document.getElementById('el-node-id').value||null,label=document.getElementById('el-label').value.trim(),note=document.getElementById('el-note').value.trim(),val=document.getElementById('el-val').value,unit=document.getElementById('el-unit').value,exp=document.getElementById('el-exp').value.trim();const body={label,note,limit_value:val||0,limit_unit:unit};if(exp!=='')body.expires_days=Math.max(0,Number(exp)||0);try{const r=await authF(linkApiBase(nodeId)+uuid,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||'خطا در ذخیره تغییرات');closeModal('modal-edit-link');toast('کانفیگ ویرایش شد ✓','ok');loadLinks()}catch(e){toast(e.message||'خطا در ویرایش','err')}}
+function openEditLink(uuid,nodeId){
+  const l=allLinksList.find(x=>x.uuid===uuid&&(nodeId?x._nodeId===nodeId:!x._nodeId));
+  if(!l)return;
+  document.getElementById('el-uuid').value=uuid;
+  document.getElementById('el-node-id').value=nodeId||'';
+  const notice=document.getElementById('el-node-notice');
+  if(nodeId){ notice.style.display=''; notice.innerHTML=`<span class="node-origin"><i class="ti ti-topology-star-3"></i> ویرایش از راه دور روی نود: ${esc(l._nodeName)}</span>`; }
+  else notice.style.display='none';
+  document.getElementById('el-label').value=l.label;
+  document.getElementById('el-note').value=l.note||'';
+  if(l.limit_bytes===0){document.getElementById('el-val').value='';document.getElementById('el-unit').value='GB';}
+  else{document.getElementById('el-val').value=(l.limit_bytes/1024/1024).toFixed(0);document.getElementById('el-unit').value='MB';}
+  document.getElementById('el-exp').value='';
+  document.getElementById('el-iplimit').value=l.ip_limit||0;
+  document.getElementById('el-speed').value=l.speed_limit_bytes?((l.speed_limit_bytes*8/1024/1024).toFixed(2)):0;
+  document.getElementById('el-active').value=l.active===false?'0':'1';
+  document.getElementById('el-alpn').value=l.alpn||'h2,http/1.1';
+  document.getElementById('el-fp').value=l.fingerprint||'chrome';
+  const es=document.getElementById('el-sub');es.innerHTML='<option value="">— بدون گروه —</option>'+allSubsList.map(x=>`<option value="${esc(x.sub_id)}">${esc(x.name)}</option>`).join('');es.value=l.sub_id||'';
+  openModal('modal-edit-link');
+}
+async function saveEditLink(){
+  const uuid=document.getElementById('el-uuid').value;
+  const nodeId=document.getElementById('el-node-id').value||null;
+  const label=document.getElementById('el-label').value.trim();
+  const note=document.getElementById('el-note').value.trim();
+  const val=document.getElementById('el-val').value;
+  const unit=document.getElementById('el-unit').value;
+  const exp=document.getElementById('el-exp').value;
+  const ip_limit=Number(document.getElementById('el-iplimit').value)||0;
+  const speed_limit_value=Number(document.getElementById('el-speed').value)||0;
+  const active=document.getElementById('el-active').value==='1';const sub_id=document.getElementById('el-sub').value||null;const alpn=document.getElementById('el-alpn').value.trim();const fingerprint=document.getElementById('el-fp').value;const body={label,note,limit_value:val||0,limit_unit:unit,ip_limit,speed_limit_value,speed_limit_unit:'MBIT',active,sub_id,alpn,fingerprint};
+  if(exp&&Number(exp)>0)body.expires_days=Number(exp);
+  try{
+    const r=await authF(linkApiBase(nodeId)+uuid,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||'');
+    closeModal('modal-edit-link');
+    toast('کانفیگ ویرایش شد ✓','ok');loadLinks();
+  }catch(e){toast(e.message||'خطا در ویرایش (شاید کلید این نود اجازه‌ی ویرایش از راه دور ندارد)','err')}
+}
 function linkApiBase(nodeId){ return nodeId? ('/api/nodes/'+nodeId+'/links/') : '/api/links/'; }
 async function toggleActive(uuid,newState,nodeId){
   try{const r=await authF(linkApiBase(nodeId)+uuid,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({active:newState})});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||'');toast(newState?'فعال شد ✓':'غیرفعال شد','ok');loadLinks();}catch(e){toast(e.message||'خطا (شاید کلید این نود اجازه‌ی ویرایش ندارد)','err')}
@@ -3596,10 +3692,9 @@ function openMtInfoModal(label, secret, fullLink, hasPublicHost){
   openModal('modal-mt-info');
 }
 
-async function copyText(text){try{const value=String(text??'');if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(value);return}const ta=document.createElement('textarea');ta.value=value;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();if(!ok)throw new Error('copy failed')}catch(e){toast('کپی انجام نشد؛ دسترسی Clipboard را بررسی کنید','err');throw e}}
 function cpMtiField(id, msg){
   const el = document.getElementById(id);
-  copyText(el.textContent).then(()=>toast(msg,'ok'));
+  navigator.clipboard.writeText(el.textContent).then(()=>toast(msg,'ok'));
 }
 
 async function submitAdTag(){
@@ -3684,13 +3779,13 @@ function renderSubsGrid(subs){
       </div>
       <div class="sub-card-url-row">
         <span class="sub-card-url-text">${esc(s.public_url)}</span>
-        <button class="sub-card-url-copy" onclick="copyText('${esc(s.public_url)}').then(()=>toast('لینک پابلیک کپی شد','ok'))" title="کپی"><i class="ti ti-copy"></i></button>
+        <button class="sub-card-url-copy" onclick="navigator.clipboard.writeText('${esc(s.public_url)}').then(()=>toast('لینک پابلیک کپی شد','ok'))" title="کپی"><i class="ti ti-copy"></i></button>
         <button class="sub-card-url-copy" onclick="window.open('${esc(s.public_url)}','_blank')" title="باز کردن"><i class="ti ti-external-link"></i></button>
       </div>
       <div class="sub-card-bottom">
         <button class="btn btn-sm btn-g" onclick="openSubLinks('${esc(s.sub_id)}','${esc(s.name)}','${esc(s._nodeId||'')}')"><i class="ti ti-link-plus"></i> کانفیگ‌ها</button>
         ${isNode?`<button class="btn btn-sm btn-g btn-icon" onclick="openEditSubModal('${esc(s.sub_id)}','${esc(s._nodeId)}')" title="ویرایش"><i class="ti ti-edit"></i></button>`:''}
-        <button class="btn btn-sm btn-o" onclick="copyText('${esc(s.sub_url)}').then(()=>toast('لینک ساب کپی شد','ok'))"><i class="ti ti-rss"></i> ساب</button>
+        <button class="btn btn-sm btn-o" onclick="navigator.clipboard.writeText('${esc(s.sub_url)}').then(()=>toast('لینک ساب کپی شد','ok'))"><i class="ti ti-rss"></i> ساب</button>
         <button class="btn btn-sm btn-g btn-icon" onclick="showQR('${esc(s.sub_url)}')" title="QR"><i class="ti ti-qrcode"></i></button>
         <button class="btn btn-sm btn-d btn-icon" onclick="deleteSub('${esc(s.sub_id)}','${esc(s._nodeId||'')}')" title="حذف"><i class="ti ti-trash"></i></button>
       </div>
@@ -3909,8 +4004,8 @@ async function loadSubsPage(){
           <div style="font-size:10px;color:var(--t3);margin-top:3px">${toFa(s.links_count)} کانفیگ · ${esc(s.total_used_fmt)} مصرف ${s.has_password?'· 🔒 رمزدار':''}</div>
         </div>
         <div style="display:flex;gap:5px;flex-wrap:wrap">
-          <button class="btn btn-sm btn-pur" onclick="copyText('${esc(s.sub_url)}').then(()=>toast('کپی شد','ok'))"><i class="ti ti-copy"></i> ساب</button>
-          <button class="btn btn-sm btn-pur" onclick="copyText('${esc(s.public_url)}').then(()=>toast('کپی شد','ok'))"><i class="ti ti-globe"></i> پابلیک</button>
+          <button class="btn btn-sm btn-pur" onclick="navigator.clipboard.writeText('${esc(s.sub_url)}').then(()=>toast('کپی شد','ok'))"><i class="ti ti-copy"></i> ساب</button>
+          <button class="btn btn-sm btn-pur" onclick="navigator.clipboard.writeText('${esc(s.public_url)}').then(()=>toast('کپی شد','ok'))"><i class="ti ti-globe"></i> پابلیک</button>
           <button class="btn btn-sm btn-g" onclick="showQR('${esc(s.sub_url)}')"><i class="ti ti-qrcode"></i></button>
           <button class="btn btn-sm btn-d btn-icon" onclick="deleteSub('${esc(s.sub_id)}','${esc(s._nodeId||'')}')" title="حذف"><i class="ti ti-trash"></i></button>
         </div>
@@ -3918,7 +4013,7 @@ async function loadSubsPage(){
     `;}).join('');
   }catch(e){}
 }
-function cpSubAll(){copyText(location.protocol+'//'+location.host+'/sub-all').then(()=>toast('کپی شد ✓','ok'))}
+function cpSubAll(){navigator.clipboard.writeText(location.protocol+'//'+location.host+'/sub-all').then(()=>toast('کپی شد ✓','ok'))}
 function parseBytesFmt(s){
   if(!s)return 0;
   const m=String(s).match(/([\d.]+)\s*([A-Za-z]+)/);
@@ -3961,7 +4056,7 @@ async function loadConns(){
           <div class="conn-avatar"><i class="ti ti-device-desktop"></i></div>
           <div class="conn-card-v2-id">
             <div class="conn-ip-v2">${esc(c.ip)}
-              <button class="conn-ip-copy" onclick="copyText('${esc(c.ip)}').then(()=>toast('IP کپی شد','ok'))" title="کپی IP"><i class="ti ti-copy"></i></button>
+              <button class="conn-ip-copy" onclick="navigator.clipboard.writeText('${esc(c.ip)}').then(()=>toast('IP کپی شد','ok'))" title="کپی IP"><i class="ti ti-copy"></i></button>
             </div>
             <div class="conn-label-v2">${esc(c.label)}</div>
           </div>
@@ -3996,7 +4091,7 @@ async function loadErrs(){try{const r=await authF('/stats'),d=await r.json();ren
 async function fetchDefaultVless(){
   try{const r=await authF('/api/links'),d=await r.json();const links=d.links||[];const def=links.find(l=>l.limit_bytes===0&&l.active&&!l.expired)||links.find(l=>l.active&&!l.expired)||links[0];document.getElementById('vless-main').textContent=def?def.vless_link:'هنوز کانفیگی وجود ندارد';}catch(e){}
 }
-function cpText(id){copyText(document.getElementById(id).textContent).then(()=>toast('کپی شد ✓','ok'))}
+function cpText(id){navigator.clipboard.writeText(document.getElementById(id).textContent).then(()=>toast('کپی شد ✓','ok'))}
 function qrFor(id){showQR(document.getElementById(id).textContent)}
 function refreshAll(){fetchStats();fetchDefaultVless();loadLinks();if(document.getElementById('pg-subgroups').classList.contains('on'))loadSubs();if(document.getElementById('pg-subscriptions').classList.contains('on'))loadSubsPage();if(document.getElementById('pg-connections').classList.contains('on'))loadConns();if(document.getElementById('pg-logs').classList.contains('on'))loadActivity();toast('رفرش شد','ok')}
 async function changePw(){
@@ -4645,7 +4740,7 @@ async function btpFinishAttach(result){
 function btpCopyLink(){
   const inp = document.getElementById('btp-done-link');
   inp.select();
-  copyText(inp.value).then(()=>toast('کپی شد ✓','ok')).catch(()=>{});
+  navigator.clipboard.writeText(inp.value).then(()=>toast('کپی شد ✓','ok')).catch(()=>{});
 }
 
 // ══════════════════ Zeus Proxy — کارت داخل لیست کانفیگ‌ها + مدیریت + آی‌پی‌های متصل ══════════════════
@@ -4710,7 +4805,7 @@ function zeusCardHtml(d){
   </div>`;
 }
 function zpCopyConfigStr(str){
-  copyText(str).then(()=>toast('کانفیگ کپی شد ✓','ok')).catch(()=>{});
+  navigator.clipboard.writeText(str).then(()=>toast('کانفیگ کپی شد ✓','ok')).catch(()=>{});
 }
 function refreshZeusCardOnly(d){
   const grid = document.getElementById('links-grid');
@@ -4916,7 +5011,7 @@ async function zpSaveConfig(){
 function zpCopyConfig(){
   const inp = document.getElementById('zp-done-config');
   inp.select();
-  copyText(inp.value).then(()=>toast('کپی شد ✓','ok')).catch(()=>{});
+  navigator.clipboard.writeText(inp.value).then(()=>toast('کپی شد ✓','ok')).catch(()=>{});
 }
 async function pollUpdate(){
   pollTicks++;
@@ -4974,7 +5069,7 @@ function dgRenderResults(results){
     <div style="display:flex;align-items:center;gap:8px;background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.2);border-radius:10px;padding:8px 11px">
       <i class="ti ti-circle-check" style="color:var(--green-t)"></i>
       <span style="flex:1;font-family:ui-monospace,monospace;font-size:11px;color:var(--t1)">${esc(r.domain)}:${r.port}</span>
-      <button class="btn btn-sm btn-g" onclick="copyText('${esc(r.domain)}:${r.port}').then(()=>toast('کپی شد ✓','ok'))"><i class="ti ti-copy"></i></button>
+      <button class="btn btn-sm btn-g" onclick="navigator.clipboard.writeText('${esc(r.domain)}:${r.port}').then(()=>toast('کپی شد ✓','ok'))"><i class="ti ti-copy"></i></button>
     </div>
   `).join('');
 }
@@ -5419,7 +5514,7 @@ function renderNodeKeys(keys){
       <span class="node-key-dot"></span>
       <div class="node-key-body">
         <div class="node-key-label">${esc(k.label)} ${stateChip}${pwChip}</div>
-        <div class="node-key-val" onclick="copyText('${esc(k.key)}').then(()=>toast('کپی شد ✓','ok'))" title="برای کپی کلیک کنید"><i class="ti ti-copy"></i>${esc(k.key)}</div>
+        <div class="node-key-val" onclick="navigator.clipboard.writeText('${esc(k.key)}').then(()=>toast('کپی شد ✓','ok'))" title="برای کپی کلیک کنید"><i class="ti ti-copy"></i>${esc(k.key)}</div>
         <div class="node-key-state" title="دسترسی: ${esc(chips)}${meta?(' · '+esc(meta)):''}">${esc(chips)}${manageChip}${meta?(' · '+esc(meta)):''}</div>
       </div>
       <div class="node-key-actions">
@@ -5561,7 +5656,7 @@ function renderNodes(data){
           <div class="node-avatar ${n.online?'online':''}"><i class="ti ti-topology-star-3"></i><span class="node-avatar-dot"></span></div>
           <div class="node-titles">
             <div class="node-name">${esc(n.label)} ${statusChip}</div>
-            <div class="node-host" onclick="copyText('${esc(n.host)}').then(()=>toast('کپی شد ✓','ok'))" title="برای کپی کلیک کنید"><i class="ti ti-server-2"></i>${esc(n.host)}</div>
+            <div class="node-host" onclick="navigator.clipboard.writeText('${esc(n.host)}').then(()=>toast('کپی شد ✓','ok'))" title="برای کپی کلیک کنید"><i class="ti ti-server-2"></i>${esc(n.host)}</div>
             <div class="node-meta"><i class="ti ti-refresh"></i>${n.last_sync_at?('همگام‌سازی: '+esc(n.last_sync_at.slice(0,19).replace('T',' '))):'هنوز همگام نشده'}</div>
           </div>
         </div>
@@ -6029,7 +6124,7 @@ function renderContent(d){{
       <div class="sub-sub-box">
         <span class="sub-sub-url">${{esc(subUrl)}}</span>
         <button class="btn btn-pur" style="padding:7px 12px;font-size:10.5px"
-          onclick="copyText(window._rvgSubUrl).then(()=>toast('لینک ساب کپی شد ✓','ok'))">
+          onclick="navigator.clipboard.writeText(window._rvgSubUrl).then(()=>toast('لینک ساب کپی شد ✓','ok'))">
           <i class="ti ti-copy"></i> کپی لینک ساب
         </button>
         <button class="btn btn-g" style="padding:7px 12px;font-size:10.5px"
@@ -6112,7 +6207,7 @@ function renderContent(d){{
               </div>
               <div class="cfg-actions">
                 <button class="btn btn-p"
-                  onclick="copyText(window._rvgLinks[${{i}}].vless).then(()=>toast('لینک کپی شد ✓','ok'))">
+                  onclick="navigator.clipboard.writeText(window._rvgLinks[${{i}}].vless).then(()=>toast('لینک کپی شد ✓','ok'))">
                   <i class="ti ti-copy"></i> کپی لینک
                 </button>
                 <button class="btn btn-g"
@@ -6146,7 +6241,7 @@ function copyAllConfigs(){{
   const links=window._rvgLinks||[];
   if(!links.length){{toast('کانفیگی برای کپی نیست','');return}}
   const text=links.map(l=>l.vless).join('\\n');
-  copyText(text).then(()=>toast('همه‌ی '+toFa(links.length)+' کانفیگ کپی شد ✓','ok'));
+  navigator.clipboard.writeText(text).then(()=>toast('همه‌ی '+toFa(links.length)+' کانفیگ کپی شد ✓','ok'));
 }}
 
 async function autoRefresh(){{
