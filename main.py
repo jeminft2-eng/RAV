@@ -49,18 +49,18 @@ import bottokentcpproxy
 import zeussocks5
 from protocol.mtproto import mtproto_native as mtproto
 from fastapi import FastAPI, Request, HTTPException, WebSocket, WebSocketDisconnect, Depends
-from fastapi.responses import Response, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import Response, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 import httpx
 import logging
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-logger = logging.getLogger("RVG-Gateway")
+logger = logging.getLogger("RAV-Gateway")
 
 IRAN_TZ = ZoneInfo("Asia/Tehran")
 
-app = FastAPI(title="RVG Gateway - codebox", docs_url=None, redoc_url=None)
+app = FastAPI(title="RAV Gateway - codebox", docs_url=None, redoc_url=None)
 
 # وقتی مستقیم با `python main.py` اجرا میشه، این ماژول با نام "__main__" ثبت
 # میشه نه "main". چون protocol/vless/vless.py و protocol/trojan/trojan.py با
@@ -114,7 +114,7 @@ CONFIG = {
 
 def apply_logging_state():
     """logging.disable سطح‌بندی سراسریه (روی کل ماژول logging اثر می‌ذاره)، پس
-    یک‌جا همه‌ی logger های پروژه (RVG-Gateway، uvicorn.access، uvicorn.error،
+    یک‌جا همه‌ی logger های پروژه (RAV-Gateway، uvicorn.access، uvicorn.error،
     mtproto و ...) رو خاموش/روشن می‌کنه. چک داخلیش خیلی ارزونه، پس این خودش
     باعث می‌شه سربار I/O و فرمت‌کردن استرینگ لاگ‌ها کاملاً حذف بشه."""
     if CONFIG.get("disable_logging"):
@@ -243,9 +243,11 @@ NODE_KEY_HEADER = "X-RVG-Node-Key"
 NODE_SHARE_PARTS = ("usage", "links", "subs", "requests", "logs")
 
 PROTOCOLS = (
-    "vless-ws", "xhttp-packet-up", "xhttp-stream-up",
-    "trojan-ws", "trojan-xhttp-packet-up", "trojan-xhttp-stream-up",
-    "mtproto", "shadowsocks",
+    "vless-ws", "vless-xhttp-packet-up", "vless-xhttp-stream-up", "vless-xhttp-stream-one", "vless-tcp", "vless-grpc",
+    "vless-reality-tcp", "vless-reality-xhttp", "vless-reality-grpc",
+    "vmess-ws", "vmess-xhttp-packet-up", "vmess-xhttp-stream-up", "vmess-tcp", "vmess-grpc",
+    "trojan-ws", "trojan-xhttp-packet-up", "trojan-xhttp-stream-up", "trojan-tcp", "trojan-grpc",
+    "shadowsocks-tcp", "shadowsocks-ws", "mtproto", "wireguard",
 )
 DEFAULT_PROTOCOL = "vless-ws"
 
@@ -259,7 +261,7 @@ def log_activity(kind: str, message: str, level: str = "info"):
 
 
 # ── Auth ──────────────────────────────────────────────────────────────────────
-SESSION_COOKIE = "rvg_session"
+SESSION_COOKIE = "rav_session"
 SESSION_TTL = 60 * 60 * 24 * 7
 
 def hash_password(pw: str) -> str:
@@ -310,9 +312,48 @@ async def startup():
         limits=limits, timeout=timeout, follow_redirects=True,
     )
     await load_state()
+    await ensure_rav_single_sub()
     await _restart_mtproto_instances()
+    await _restart_xray()
     log_activity("system", "سرور راه‌اندازی شد", "ok")
-    logger.info(f"RVG Gateway v9.2 started on port {CONFIG['port']}")
+    logger.info(f"RAV Gateway v9.2 started on port {CONFIG['port']}")
+
+async def ensure_rav_single_sub():
+    """RAV keeps exactly one subscription and places every local config in it."""
+    async with SUBS_LOCK:
+        if SUBS:
+            keep_id=next(iter(SUBS)); keep=SUBS[keep_id]
+        else:
+            keep_id=generate_uuid(); keep={"name":"RAV Subscription","desc":"تمام کانفیگ‌های RAV در یک ساب","password_hash":None,"uuid_key":secrets.token_urlsafe(18),"created_at":datetime.now().isoformat(),"link_ids":[],"node_link_ids":[],"foreign_links":[]}; SUBS[keep_id]=keep
+        keep.setdefault("link_ids",[]); keep.setdefault("node_link_ids",[]); keep.setdefault("foreign_links",[])
+        for sid in list(SUBS):
+            if sid==keep_id: continue
+            other=SUBS.pop(sid)
+            for lid in other.get("link_ids",[]):
+                if lid not in keep["link_ids"]: keep["link_ids"].append(lid)
+        sid=keep_id
+    async with LINKS_LOCK:
+        for lid,link in LINKS.items():
+            link["sub_id"]=sid
+            if lid not in keep["link_ids"]: keep["link_ids"].append(lid)
+    await save_state(); return sid
+
+@app.get("/api/rav/sub")
+async def rav_sub(_=Depends(require_auth)):
+    sid=await ensure_rav_single_sub()
+    async with SUBS_LOCK: sub=dict(SUBS[sid])
+    async with LINKS_LOCK: links=[dict(LINKS[x]) for x in sub.get("link_ids",[]) if x in LINKS]
+    host=get_host(); sub.update({"sub_id":sid,"sub_url":f"https://{host}/sub-group/{sub['uuid_key']}","public_url":f"https://{host}/p/{sub['uuid_key']}","links_count":len(links),"active_count":sum(1 for x in links if is_link_allowed(x))})
+    return {"sub":sub,"links":links}
+
+@app.post("/api/rav/sub/regenerate")
+async def rav_regenerate_sub(_=Depends(require_auth)):
+    sid=await ensure_rav_single_sub()
+    async with SUBS_LOCK:
+        SUBS[sid]["uuid_key"]=secrets.token_urlsafe(18); sub=dict(SUBS[sid])
+    await save_state(); host=get_host(); sub.update({"sub_id":sid,"sub_url":f"https://{host}/sub-group/{sub['uuid_key']}","public_url":f"https://{host}/p/{sub['uuid_key']}"})
+    log_activity("sub","RAV subscription URL regenerated","warn")
+    return {"sub":sub}
 
 async def _restart_mtproto_instances():
     """بعد از بالا اومدن پنل، به‌ازای هر لینک MTProto فعال یک پروسه‌ی جدای
@@ -496,79 +537,150 @@ def generate_uuid() -> str:
 def now_ir() -> datetime:
     return datetime.now(IRAN_TZ)
 
-def generate_share_link(uuid: str, host: str, remark: str = "RVG", protocol: str = DEFAULT_PROTOCOL) -> str:
-    link = LINKS.get(uuid) or {}
-    alpn = link.get("alpn", "h2")
-    fp = link.get("fingerprint", "chrome")
+# ══════════════════════════════════════════════════════════════════════════════
+# RAV Universal Xray runtime
+# ══════════════════════════════════════════════════════════════════════════════
+XRAY_URL = os.environ.get("RAV_XRAY_URL", "https://github.com/XTLS/Xray-core/releases/download/v26.3.27/Xray-linux-64.zip")
+XRAY_DIR = Path(os.path.dirname(os.path.abspath(__file__))) / "xray"
+XRAY_BIN = XRAY_DIR / "xray"
+XRAY_PROC = None
+XRAY_LOCK = asyncio.Lock()
+XRAY_PORT_BASE = 18000
 
-    if protocol == "mtproto":
-        secret = link.get("mtproto_secret")
-        if not secret:
-            return f"tg://proxy?server={host}&port=0&secret=not_ready#{quote(remark)}"
-        # مهم: برای MTProto هیچ‌وقت به دامنه‌ی پنل fallback نمی‌کنیم. دامنه‌ی اصلی
-        # Railway فقط HTTP/443 رو سرو می‌کنه و پورت داخلی (مثلاً 8477) از بیرون
-        # اصلاً باز نیست — چنین لینکی کاملاً مرده‌ست (نه پینگ می‌ده نه وصل می‌شه).
-        # تنها آدرس معتبر، دامنه/پورتی هست که Railway موقع ساخت TCP Proxy می‌ده.
-        pub_host = link.get("mtproto_public_host")
-        pub_port = link.get("mtproto_public_port")
-        if not pub_host or not pub_port:
-            return f"tg://proxy?server={host}&port=0&secret=not_ready#{quote(remark)}"
-        return mtproto.generate_mtproto_link(
-            pub_host, pub_port, secret,
-            mtproto.sanitize_domain(link.get("mtproto_domain"))
-        )
+async def _ensure_xray():
+    if XRAY_BIN.exists():
+        try: XRAY_BIN.chmod(0o755)
+        except Exception: pass
+        return True
+    try:
+        import zipfile, io
+        XRAY_DIR.mkdir(parents=True, exist_ok=True)
+        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as c:
+            r=await c.get(XRAY_URL)
+            r.raise_for_status()
+            data=r.content
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            names=[n for n in z.namelist() if n.endswith('/xray') or n=='xray']
+            if not names: raise RuntimeError('Xray binary not found in archive')
+            with z.open(names[0]) as f: XRAY_BIN.write_bytes(f.read())
+        XRAY_BIN.chmod(0o755)
+        return True
+    except Exception as e:
+        logger.error(f"RAV Xray install failed: {e}")
+        return False
 
-    if protocol == "shadowsocks":
-        cipher = link.get("ss_cipher", DEFAULT_CIPHER)
-        password = link.get("ss_password", "")
-        return generate_ss_link(host, 443, cipher, password, remark)
+def _xray_keypair():
+    try:
+        from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+        import base64 as b64
+        k=X25519PrivateKey.generate(); pb=k.private_bytes_raw(); qb=k.public_key().public_bytes_raw()
+        return b64.urlsafe_b64encode(pb).decode().rstrip('='), b64.urlsafe_b64encode(qb).decode().rstrip('=')
+    except Exception: return '', ''
 
-    if protocol == "trojan-ws":
-        params = {
-            "security": "tls", "type": "ws", "host": host,
-            "path": "/trojan-ws", "sni": host, "fp": fp, "alpn": alpn,
-        }
-        query = "&".join(f"{k}={quote(str(v))}" for k, v in params.items())
-        return f"trojan://{uuid}@{host}:443?{query}#{quote(remark)}"
+def _xray_make_reality():
+    priv,pub=_xray_keypair()
+    return {"private_key":priv,"public_key":pub,"short_id":secrets.token_hex(4),"spiderx":"/","sni":"www.cloudflare.com","dest":"www.cloudflare.com:443","server_names":["www.cloudflare.com"]}
 
-    if protocol.startswith("trojan-xhttp-"):
-        mode = protocol.replace("trojan-xhttp-", "")
-        path = f"/txhttp-siz10/{mode}/{uuid}"
-        params = {
-            "security": "tls", "type": "xhttp", "mode": mode, "host": host,
-            "path": path, "sni": host, "fp": fp, "alpn": alpn,
-        }
-        query = "&".join(f"{k}={quote(str(v))}" for k, v in params.items())
-        return f"trojan://{uuid}@{host}:443?{query}#{quote(remark)}"
+def _runtime_port(uid):
+    # Stable per-config local port, collision-safe for the current state.
+    try: return XRAY_PORT_BASE + (int(hashlib.sha256(uid.encode()).hexdigest()[:8],16) % 30000)
+    except Exception: return XRAY_PORT_BASE
 
-    if protocol == "vless-ws":
-        path = f"/ws/{uuid}"
-        params = {
-            "encryption": "none",
-            "security": "tls",
-            "type": "ws",
-            "host": host,
-            "path": path,
-            "sni": host,
-            "fp": fp,
-            "alpn": alpn,
-        }
-    else:
-        mode = protocol.replace("xhttp-", "")
-        path = f"/xhttp-siz10/{mode}/{uuid}"
-        params = {
-            "encryption": "none",
-            "security": "tls",
-            "type": "xhttp",
-            "mode": mode,
-            "host": host,
-            "path": path,
-            "sni": host,
-            "fp": fp,
-            "alpn": alpn,
-        }
-    query = "&".join(f"{k}={quote(str(v))}" for k, v in params.items())
-    return f"vless://{uuid}@{host}:443?{query}#{quote(remark)}"
+def _allowed_for_xray(d):
+    return is_link_allowed(d)
+
+def _xray_inbound_for(uid,d):
+    proto=d.get('protocol',DEFAULT_PROTOCOL); port=_runtime_port(uid)
+    base=proto
+    if proto.startswith('vless-reality-'): protocol='vless'; security='reality'; network=proto.replace('vless-reality-','')
+    elif proto.startswith('vless-'): protocol='vless'; security='none'; network=proto.replace('vless-','')
+    elif proto.startswith('vmess-'): protocol='vmess'; security='none'; network=proto.replace('vmess-','')
+    elif proto.startswith('trojan-'): protocol='trojan'; security='none'; network=proto.replace('trojan-','')
+    elif proto.startswith('shadowsocks-'): protocol='shadowsocks'; security='none'; network=proto.replace('shadowsocks-','')
+    else: return None
+    if network.startswith('xhttp-'): network='xhttp'
+    if network=='stream-one': network='xhttp'
+    if network not in ('ws','xhttp','tcp','grpc'): network='tcp'
+    obj={"tag":f"rav-{uid}","listen":"127.0.0.1","port":port,"protocol":protocol,"settings":{},"streamSettings":{"network":network,"security":("reality" if security=="reality" else "none")}}
+    if protocol in ('vless','vmess','trojan'):
+        if protocol=='vless': obj['settings']={"clients":[{"id":uid,"email":d.get('label','')}],"decryption":"none"}
+        elif protocol=='vmess': obj['settings']={"clients":[{"id":uid,"alterId":0,"email":d.get('label','')}],"decryption":"none"}
+        else: obj['settings']={"clients":[{"password":uid,"email":d.get('label','')}]}
+    elif protocol=='shadowsocks':
+        obj['settings']={"method":d.get('ss_cipher','aes-256-gcm'),"password":d.get('ss_password') or secrets.token_urlsafe(18),"network":"tcp,udp"}
+    if security=='reality':
+        rs=d.get('reality') or {}; obj['streamSettings']['realitySettings']={"show":False,"dest":rs.get('dest','www.cloudflare.com:443'),"xver":0,"serverNames":rs.get('server_names') or [rs.get('sni','www.cloudflare.com')],"privateKey":rs.get('private_key',''),"shortIds":[rs.get('short_id','')]}
+    if network=='ws': obj['streamSettings']['wsSettings']={"path":d.get('ws_path') or f"/rav-ws/{uid}","headers":{"Host":d.get('host') or get_host()}}
+    elif network=='grpc': obj['streamSettings']['grpcSettings']={"serviceName":d.get('grpc_service') or f"rav-{uid[:8]}"}
+    elif network=='xhttp': obj['streamSettings']['xhttpSettings']={"path":d.get('xhttp_path') or f"/rav-xhttp/{uid}","host":d.get('host') or get_host(),"mode":d.get('xhttp_mode') or 'stream-up',"xPaddingBytes":d.get('xPaddingBytes','100-1000'),"scMaxEachPostBytes":d.get('scMaxEachPostBytes','1000000'),"scMaxBufferedPosts":int(d.get('scMaxBufferedPosts',30) or 30),"scStreamUpServerSecs":d.get('scStreamUpServerSecs','20-80')}
+    return obj
+
+def _xray_config():
+    cfg={"log":{"loglevel":"warning"},"inbounds":[],"outbounds":[{"protocol":"freedom","tag":"direct"}]}
+    for uid,d in LINKS.items():
+        if not _allowed_for_xray(d): continue
+        ib=_xray_inbound_for(uid,d)
+        if ib: cfg['inbounds'].append(ib)
+    return cfg
+
+async def _restart_xray():
+    global XRAY_PROC
+    if not await _ensure_xray(): return False
+    async with XRAY_LOCK:
+        if XRAY_PROC and XRAY_PROC.returncode is None:
+            try: XRAY_PROC.terminate(); await asyncio.wait_for(XRAY_PROC.wait(),3)
+            except Exception:
+                try: XRAY_PROC.kill()
+                except Exception: pass
+        cfg=_xray_config(); cfgp=XRAY_DIR/'config.json'; cfgp.write_text(json.dumps(cfg,ensure_ascii=False,indent=2))
+        if not cfg['inbounds']: return False
+        try:
+            XRAY_PROC=await asyncio.create_subprocess_exec(str(XRAY_BIN),'-c',str(cfgp),stdout=asyncio.subprocess.DEVNULL,stderr=asyncio.subprocess.DEVNULL)
+            await asyncio.sleep(.5)
+            return XRAY_PROC.returncode is None
+        except Exception as e:
+            logger.error(f'Xray start failed: {e}'); return False
+
+def generate_share_link(uuid: str, host: str, remark: str = "RAV", protocol: str = DEFAULT_PROTOCOL) -> str:
+    d=LINKS.get(uuid) or {}; rem=quote(remark)
+    if protocol=='mtproto':
+        sec=d.get('mtproto_secret'); ph=d.get('mtproto_public_host'); pp=d.get('mtproto_public_port')
+        if not sec or not ph or not pp: return f"tg://proxy?server={host}&port=0&secret=not_ready#{rem}"
+        return mtproto.generate_mtproto_link(ph,pp,sec,mtproto.sanitize_domain(d.get('mtproto_domain')))
+    if protocol=='wireguard':
+        wg=d.get('wireguard') or {}; cfg=d.get('wireguard_config','')
+        return 'wireguard://' + quote(cfg,safe='') + '#' + rem if cfg else f"wireguard://not_ready#{rem}"
+    if protocol.startswith('shadowsocks'):
+        if protocol=='shadowsocks-ws':
+            path=d.get('ws_path') or f'/rav-ws/{uuid}'; h=d.get('host') or host
+            user=base64.urlsafe_b64encode(f"{d.get('ss_cipher','aes-256-gcm')}:{d.get('ss_password','')}".encode()).decode().rstrip('=')
+            plugin=quote(f"v2ray-plugin;tls;host={h};path={path}",safe='')
+            return f"ss://{user}@{host}:443/?plugin={plugin}#{rem}"
+        return f"ss://{base64.urlsafe_b64encode(f'{d.get('ss_cipher','aes-256-gcm')}:{d.get('ss_password','')}'.encode()).decode().rstrip('=')}@{d.get('public_host') or host}:{d.get('public_port') or 0}#{rem}"
+    network='tcp'; security='none'
+    if '-ws' in protocol: network='ws'
+    elif '-xhttp-' in protocol or protocol.endswith('-xhttp'): network='xhttp'
+    elif '-grpc' in protocol: network='grpc'
+    if 'reality' in protocol: security='reality'
+    elif d.get('security')=='tls': security='tls'
+    ph=d.get('public_host') or host; pp=d.get('public_port') or (443 if network in ('ws','xhttp') else 0)
+    if pp==0: return f"{('vmess' if protocol.startswith('vmess') else 'trojan' if protocol.startswith('trojan') else 'vless')}://{uuid}@{ph}:0?not_ready=1#{rem}"
+    q=[]
+    if security=='reality':
+        rs=d.get('reality') or {}; q += ['security=reality',f"sni={quote(rs.get('sni','www.cloudflare.com'))}",f"fp={quote(d.get('fingerprint','chrome'))}",f"pbk={quote(rs.get('public_key',''))}",f"sid={quote(rs.get('short_id',''))}"]
+        if network=='xhttp': q += ['type=xhttp',f"path={quote(d.get('xhttp_path') or f'/rav-xhttp/{uuid}',safe='')}",f"mode={quote(d.get('xhttp_mode','stream-up'))}"]
+        elif network=='grpc': q += ['type=grpc',f"serviceName={quote(d.get('grpc_service') or f'rav-{uuid[:8]}')}"]
+        else: q += ['type=tcp']
+    elif network=='ws': q += ['security=tls','type=ws',f"host={quote(d.get('host') or ph)}",f"path={quote(d.get('ws_path') or f'/rav-ws/{uuid}',safe='')}",f"sni={quote(d.get('sni') or d.get('host') or ph)}",f"fp={quote(d.get('fingerprint','chrome'))}",f"alpn={quote(d.get('alpn','h2,http/1.1'))}"]
+    elif network=='xhttp': q += ['security=tls','type=xhttp',f"host={quote(d.get('host') or ph)}",f"path={quote(d.get('xhttp_path') or f'/rav-xhttp/{uuid}',safe='')}",f"mode={quote(d.get('xhttp_mode','stream-up'))}",f"sni={quote(d.get('sni') or d.get('host') or ph)}",f"fp={quote(d.get('fingerprint','chrome'))}",f"alpn={quote(d.get('alpn','h2,http/1.1'))}"]
+    elif network=='grpc': q += ['security=none','type=grpc',f"serviceName={quote(d.get('grpc_service') or f'rav-{uuid[:8]}')}",f"sni={quote(d.get('sni') or ph)}",f"alpn={quote(d.get('alpn','h2'))}"]
+    else: q += ['security=none','type=tcp']
+    scheme='vmess' if protocol.startswith('vmess') else 'trojan' if protocol.startswith('trojan') else 'vless'
+    if scheme=='trojan': return f"trojan://{uuid}@{ph}:{pp}?{'&'.join(q)}#{rem}"
+    if scheme=='vmess':
+        obj={"v":"2","ps":remark,"add":ph,"port":str(pp),"id":uuid,"aid":"0","scy":"auto","net":network,"type":"none","host":d.get('host') or ph,"path":d.get('ws_path') or d.get('xhttp_path') or f'/rav-ws/{uuid}',"tls":"tls" if network in ('ws','xhttp') else '',"sni":d.get('sni') or ph,"alpn":d.get('alpn','h2,http/1.1')}
+        return 'vmess://'+base64.b64encode(json.dumps(obj,separators=(',',':')).encode()).decode()
+    return f"vless://{uuid}@{ph}:{pp}?{'&'.join(q)}#{rem}"
 
 def uptime() -> str:
     secs = int(time.time() - stats["start_time"])
@@ -602,6 +714,13 @@ def is_link_allowed(link: dict | None) -> bool:
     if lb > 0 and link.get("used_bytes", 0) >= lb:
         return False
     return True
+
+def is_link_ready(link: dict | None) -> bool:
+    if not is_link_allowed(link): return False
+    p=(link or {}).get("protocol","")
+    if p in ("mtproto","wireguard"): return bool((link or {}).get("public_host") and (link or {}).get("public_port")) if p=="mtproto" else bool((link or {}).get("wireguard_config"))
+    if "-ws" in p or "-xhttp-" in p: return True
+    return bool((link or {}).get("public_host") and (link or {}).get("public_port"))
 
 def unique_ips_for_uuid(uuid: str) -> set:
     return {c.get("ip") for c in connections.values() if c.get("uuid") == uuid and c.get("ip")}
@@ -788,9 +907,47 @@ async def ensure_default_link():
         _default_link_created = True
 
 # ── Basic endpoints ───────────────────────────────────────────────────────────
+@app.websocket('/rav-ws/{uid}')
+async def rav_xray_ws(uid: str, ws: WebSocket):
+    d=LINKS.get(uid)
+    if not d or not is_link_allowed(d) or d.get('protocol','').find('-ws')<0: await ws.close(code=1008); return
+    await ws.accept()
+    try:
+        import websockets
+        uri=f"ws://127.0.0.1:{_runtime_port(uid)}{d.get('ws_path') or f'/rav-ws/{uid}'}"
+        async with websockets.connect(uri,max_size=None) as up:
+            async def a():
+                while True: await up.send(await ws.receive_bytes())
+            async def b():
+                while True: await ws.send_bytes(await up.recv())
+            await asyncio.gather(a(),b())
+    except Exception: 
+        try: await ws.close()
+        except: pass
+
+@app.api_route('/rav-xhttp/{uid}/{rest:path}',methods=['GET','POST','PUT','PATCH','DELETE','OPTIONS'])
+async def rav_xray_http(uid: str, rest: str, request: Request):
+    d=LINKS.get(uid)
+    if not d or not is_link_allowed(d) or 'xhttp' not in d.get('protocol',''): raise HTTPException(404,'not found')
+    path=d.get('xhttp_path') or f'/rav-xhttp/{uid}'
+    url=f'http://127.0.0.1:{_runtime_port(uid)}{path}'
+    if rest: url += '/' + rest
+    body=await request.body(); headers={k:v for k,v in request.headers.items() if k.lower() not in ('host','content-length')}
+    try:
+        req=http_client.build_request(request.method,url,content=body,headers=headers)
+        r=await http_client.send(req,stream=True)
+        out_headers={k:v for k,v in r.headers.items() if k.lower() not in ('content-length','transfer-encoding','connection')}
+        async def stream():
+            try:
+                async for chunk in r.aiter_raw(): yield chunk
+            finally:
+                await r.aclose()
+        return StreamingResponse(stream(),status_code=r.status_code,headers=out_headers,media_type=r.headers.get('content-type'))
+    except Exception as e: raise HTTPException(502,f'xhttp upstream unavailable: {e}')
+
 @app.get("/")
 async def root():
-    return {"service": "RVG Gateway", "version": "9.2", "status": "active", "channel": "https://t.me/CodeBoxo"}
+    return {"service": "RAV Gateway", "version": "9.2", "status": "active", "channel": "https://t.me/CodeBoxo"}
 
 @app.get("/health")
 async def health():
@@ -814,11 +971,11 @@ async def subscription_single(uuid: str):
 async def subscription_all(_=Depends(require_auth)):
     host = get_host()
     async with LINKS_LOCK:
-        allowed = [d for d in LINKS.values() if is_link_allowed(d)]
+        allowed = [d for d in LINKS.values() if is_link_ready(d)]
         lines = [
             generate_share_link(uid, host, remark=f"RVG-{d['label']}", protocol=d.get("protocol", DEFAULT_PROTOCOL))
             for uid, d in LINKS.items()
-            if is_link_allowed(d)
+            if is_link_ready(d)
         ]
         total_used = sum(d.get("used_bytes", 0) for d in allowed)
         total_limit = sum(d.get("limit_bytes", 0) for d in allowed)
@@ -833,6 +990,8 @@ async def subscription_all(_=Depends(require_auth)):
 # ══════════════════════════════════════════════════════════════════════════════
 
 async def _create_sub_core(body: dict) -> dict:
+    await ensure_rav_single_sub()
+    raise HTTPException(409, "RAV فقط یک Subscription دارد؛ از صفحه Subscription برای ویرایش یا ساخت مجدد URL استفاده کنید")
     name = (body.get("name") or "گروه جدید").strip()[:60]
     desc = (body.get("desc") or "").strip()[:200]
     password = (body.get("password") or "").strip()
@@ -938,6 +1097,7 @@ async def update_sub(sub_id: str, request: Request, _=Depends(require_auth)):
 
 @app.delete("/api/subs/{sub_id}")
 async def delete_sub(sub_id: str, _=Depends(require_auth)):
+    raise HTTPException(409, "Subscription اصلی RAV قابل حذف نیست")
     async with SUBS_LOCK:
         if sub_id not in SUBS:
             raise HTTPException(status_code=404, detail="sub not found")
@@ -1012,7 +1172,7 @@ async def sub_group_subscription(uuid_key: str, request: Request):
         allowed_links = []
         for lid in link_ids:
             link = LINKS.get(lid)
-            if link and is_link_allowed(link):
+            if link and is_link_ready(link):
                 lines.append(generate_share_link(lid, host, remark=f"RVG-{link['label']}", protocol=link.get("protocol", DEFAULT_PROTOCOL)))
                 allowed_links.append(link)
         total_used = sum(l.get("used_bytes", 0) for l in allowed_links)
@@ -1215,6 +1375,26 @@ async def get_stats(_=Depends(require_auth)):
         "expired_links": sum(1 for l in snap.values() if is_link_expired(l)),
         "subs_count": len(SUBS),
     }
+
+@app.get("/api/rav/railway")
+async def rav_railway_get(_=Depends(require_auth)):
+    cfg=bottokentcpproxy.load_railway_config()
+    return {"has_token":bottokentcpproxy.has_saved_token(),"service_id":cfg.get("service_id", ""),"environment_id":cfg.get("environment_id", "")}
+
+@app.post("/api/rav/railway")
+async def rav_railway_save(request: Request, _=Depends(require_auth)):
+    body=await request.json()
+    token=str(body.get("token") or "").strip(); service_id=str(body.get("service_id") or "").strip(); environment_id=str(body.get("environment_id") or "").strip()
+    if token: bottokentcpproxy.save_token(token)
+    if service_id or environment_id: bottokentcpproxy.save_railway_config(service_id, environment_id)
+    if not bottokentcpproxy.has_saved_token(): raise HTTPException(400,"Railway Token لازم است")
+    try: sid,eid=bottokentcpproxy.get_service_context()
+    except RuntimeError as exc: raise HTTPException(400,str(exc))
+    return {"ok":True,"has_token":True,"service_id":sid,"environment_id":eid}
+
+@app.delete("/api/rav/railway/token")
+async def rav_railway_clear(_=Depends(require_auth)):
+    bottokentcpproxy.clear_token(); return {"ok":True,"has_token":False}
 
 @app.get("/api/bot-tcp-proxy/domains")
 async def api_bot_tcp_proxy_domains(_=Depends(require_auth)):
@@ -1550,143 +1730,154 @@ async def get_connections(_=Depends(require_auth)):
     }
 
 # ── Link Management ───────────────────────────────────────────────────────────
+async def _auto_public_tcp(uid: str, label: str):
+    try:
+        pub=await bottokentcpproxy.create_public_proxy_for_port(_runtime_port(uid))
+        async with LINKS_LOCK:
+            if uid in LINKS:
+                LINKS[uid]["public_host"]=pub.get("domain"); LINKS[uid]["public_port"]=pub.get("port"); LINKS[uid]["public_proxy_id"]=pub.get("id")
+        await save_state()
+        log_activity("link",f"TCP endpoint برای «{label}» ساخته شد", "ok")
+    except Exception as e:
+        logger.warning(f"public TCP proxy for {uid[:8]} failed: {e}")
+        log_activity("link",f"TCP endpoint برای «{label}» ساخته نشد: {e}","err")
+
 async def _create_link_core(body: dict) -> dict:
-    label = (body.get("label") or "لینک جدید").strip()[:60]
-    lv = float(body.get("limit_value") or 0)
-    lu = body.get("limit_unit") or "GB"
-    limit_bytes = 0 if lv <= 0 else parse_size_to_bytes(lv, lu)
-    exp_days = int(body.get("expires_days") or 0)
-    expires_at = (datetime.now() + timedelta(days=exp_days)).isoformat() if exp_days > 0 else None
-    note = (body.get("note") or "").strip()[:200]
-    sub_id = body.get("sub_id") or None
-    protocol = body.get("protocol") or DEFAULT_PROTOCOL
-    if protocol not in PROTOCOLS:
-        protocol = DEFAULT_PROTOCOL
-
-    alpn_val = str(body.get("alpn") or "h2,http/1.1").strip()[:60]
-    fp_val = str(body.get("fingerprint") or "chrome").strip()[:20]
-    if fp_val not in ("chrome", "firefox", "ios"):
-        fp_val = "chrome"
-
-    uid = generate_uuid()
-    try:
-        ip_limit = max(0, int(body.get("ip_limit") or 0))
-    except (TypeError, ValueError):
-        ip_limit = 0
-    try:
-        speed_value = float(body.get("speed_limit_value") or 0)
-    except (TypeError, ValueError):
-        speed_value = 0
-    speed_limit_bytes = 0 if speed_value <= 0 else parse_size_to_bytes(speed_value, body.get("speed_limit_unit") or "MBIT")
-    link_data = {
-        "label": label,
-        "limit_bytes": limit_bytes,
-        "used_bytes": 0,
-        "created_at": datetime.now().isoformat(),
-        "alpn": alpn_val,
-        "fingerprint": fp_val,
-        "active": True,
-        "expires_at": expires_at,
-        "note": note,
-        "is_default": False,
-        "sub_id": sub_id,
-        "protocol": protocol,
-        "ad_tag": None,
-        "ip_limit": ip_limit,
-        "speed_limit_bytes": speed_limit_bytes,
-    }
-
-    if protocol == "mtproto":
-        raw_port = body.get("mtproto_port")
-        manual_port = int(raw_port) if raw_port not in (None, "", 0, "0") else None
-        if manual_port is not None and not (1 <= manual_port <= 65535):
-            raise HTTPException(status_code=400, detail="شماره پورت نامعتبر است")
-        raw_domain = (body.get("mtproto_domain") or "").strip()
-        domain = mtproto.sanitize_domain(raw_domain)
+    await ensure_rav_single_sub()
+    async with SUBS_LOCK: sub_id=next(iter(SUBS))
+    protocol=str(body.get('protocol') or DEFAULT_PROTOCOL)
+    if protocol not in PROTOCOLS: raise HTTPException(400,'مدل کانفیگ پشتیبانی نمی‌شود')
+    defer_public=bool(body.get('_defer_public'))
+    uid=generate_uuid(); label=(body.get('label') or 'RAV Config').strip()[:60]
+    lv=float(body.get('limit_value') or 0); lu=str(body.get('limit_unit') or 'GB')
+    exp=int(body.get('expires_days') or 0); expires=(datetime.now()+timedelta(days=exp)).isoformat() if exp>0 else None
+    try: ip_limit=max(0,int(body.get('ip_limit') or 0))
+    except: ip_limit=0
+    try: sv=max(0,float(body.get('speed_limit_value') or 0))
+    except: sv=0
+    d={"label":label,"limit_bytes":0 if lv<=0 else parse_size_to_bytes(lv,lu),"used_bytes":0,"created_at":datetime.now().isoformat(),"active":True,"expires_at":expires,"note":str(body.get('note') or '')[:200],"sub_id":sub_id,"protocol":protocol,"alpn":str(body.get('alpn') or ('h2' if 'grpc' in protocol else 'h2,http/1.1'))[:60],"fingerprint":str(body.get('fingerprint') or 'chrome'),"ip_limit":ip_limit,"speed_limit_bytes":0 if sv<=0 else parse_size_to_bytes(sv,body.get('speed_limit_unit') or 'MBIT'),"host":str(body.get('host') or get_host()).strip(),"sni":str(body.get('sni') or body.get('host') or get_host()).strip(),"public_host":str(body.get('public_host') or '').strip() or None,"public_port":int(body.get('public_port') or 0) or None}
+    d['ws_path']=str(body.get('ws_path') or f'/rav-ws/{uid}').strip()[:200]
+    d['xhttp_path']=str(body.get('xhttp_path') or f'/rav-xhttp/{uid}').strip()[:200]
+    d['xhttp_mode']=str(body.get('xhttp_mode') or 'stream-up') if str(body.get('xhttp_mode') or 'stream-up') in ('packet-up','stream-up','stream-one','auto') else 'stream-up'
+    d['xPaddingBytes']=str(body.get('xPaddingBytes') or '100-1000')[:40]; d['scMaxEachPostBytes']=str(body.get('scMaxEachPostBytes') or '1000000')[:40]; d['scMaxBufferedPosts']=int(body.get('scMaxBufferedPosts') or 30); d['scStreamUpServerSecs']=str(body.get('scStreamUpServerSecs') or '20-80')[:40]
+    d['grpc_service']=str(body.get('grpc_service') or f'rav-{uid[:8]}').strip()[:100]
+    d['security']=str(body.get('security') or ('reality' if 'reality' in protocol else 'tls' if any(x in protocol for x in ('-ws','-xhttp-','-grpc')) else 'none'))
+    if 'reality' in protocol:
+        rs=_xray_make_reality(); rs['sni']=d['sni'] or rs['sni']; rs['dest']=str(body.get('reality_dest') or rs['dest']); rs['server_names']=[x.strip() for x in str(body.get('reality_server_names') or rs['sni']).split(',') if x.strip()]; rs['spiderx']=str(body.get('reality_spiderx') or '/')
+        d['reality']=rs
+    if protocol.startswith('shadowsocks'):
+        cipher=str(body.get('ss_cipher') or 'aes-256-gcm'); d['ss_cipher']=cipher if cipher in CIPHERS else 'aes-256-gcm'; d['ss_password']=secrets.token_urlsafe(18)
+    if protocol=='mtproto':
+        raw=body.get('mtproto_port'); manual=int(raw) if raw not in (None,'',0,'0') else None
+        inst=await mtproto.start_instance(uid,domain=mtproto.sanitize_domain(str(body.get('mtproto_domain') or '')),preferred_port=manual,force_port=manual is not None,ad_tag=None)
+        d.update({'mtproto_port':inst['port'],'mtproto_secret':inst['secret'],'mtproto_domain':inst['domain'],'mtproto_manual_port':manual is not None})
+        ph=str(body.get('mtproto_public_host') or '').strip(); pp=int(body.get('mtproto_public_port') or 0) or None
+        if ph and pp: d.update({'mtproto_public_host':ph,'mtproto_public_port':pp})
+        elif bottokentcpproxy.has_saved_token() and not defer_public: asyncio.create_task(_attach_mtproto_public_proxy(uid,inst['port'],label))
+    if protocol=='wireguard':
+        wg={"endpoint":str(body.get('wg_endpoint') or '').strip(),"server_public_key":str(body.get('wg_server_public_key') or '').strip(),"address":str(body.get('wg_address') or '10.0.0.2/32'),"dns":str(body.get('wg_dns') or '1.1.1.1,1.0.0.1'),"mtu":str(body.get('wg_mtu') or '1280'),"jc":str(body.get('wg_jc') or '3'),"jmin":str(body.get('wg_jmin') or '1'),"jmax":str(body.get('wg_jmax') or '3'),"s1":str(body.get('wg_s1') or '0'),"s2":str(body.get('wg_s2') or '0'),"h1":str(body.get('wg_h1') or '1'),"h2":str(body.get('wg_h2') or '2'),"h3":str(body.get('wg_h3') or '3'),"h4":str(body.get('wg_h4') or '4')}
+        if not wg['endpoint'] or not wg['server_public_key']: raise HTTPException(400,'WireGuard به Endpoint و Server Public Key واقعی نیاز دارد')
+        d['wireguard']=wg
         try:
-            inst = await mtproto.start_instance(
-                uid,
-                domain=domain,
-                preferred_port=manual_port,
-                force_port=manual_port is not None,
-                ad_tag=None,
-            )
-        except RuntimeError as exc:
-            logger.error(f"راه‌اندازی MTProto ناموفق برای {uid[:8]}: {exc}")
-            raise HTTPException(status_code=409, detail=str(exc))
-        except Exception as exc:
-            logger.error(f"راه‌اندازی MTProto ناموفق برای {uid[:8]}: {exc}")
-            raise HTTPException(status_code=502, detail=f"راه‌اندازی MTProto ناموفق: {exc}")
-        link_data["mtproto_port"] = inst["port"]
-        link_data["mtproto_secret"] = inst["secret"]
-        link_data["mtproto_domain"] = inst["domain"]
-        link_data["mtproto_manual_port"] = manual_port is not None
-
-        # ── آدرس عمومی دستی ──────────────────────────────────────────────────
-        # اگه کاربر TCP Proxy رو خودش از داشبورد Railway ساخته باشه، دامنه و پورت
-        # عمومیش رو مستقیم اینجا وارد می‌کنه (مثل proxy.rlwy.net:12345). در این
-        # حالت اصلاً سراغ ساخت خودکار/توکن نمی‌ریم.
-        pub_host = (body.get("mtproto_public_host") or "").strip()
-        raw_pub_port = body.get("mtproto_public_port")
-        try:
-            pub_port = int(raw_pub_port) if raw_pub_port not in (None, "", 0, "0") else None
-        except (TypeError, ValueError):
-            pub_port = None
-        if pub_host and pub_port:
-            link_data["mtproto_public_host"] = pub_host
-            link_data["mtproto_public_port"] = pub_port
-            link_data["mtproto_public_pending"] = False
-        elif bottokentcpproxy.has_saved_token():
-            link_data["mtproto_public_pending"] = True
-            asyncio.create_task(_attach_mtproto_public_proxy(uid, inst["port"], label))
-        else:
-            # بدون توکن Railway هیچ TCP Proxy عمومی ساخته نمی‌شه، یعنی این لینک
-            # از بیرون اصلاً قابل دسترس نیست. قبلاً این حالت بی‌صدا رد می‌شد و
-            # کاربر یه لینک ظاهراً سالم ولی کاملاً مرده می‌گرفت.
-            link_data["mtproto_public_pending"] = False
-            logger.error(
-                f"MTProto[{uid[:8]}]: توکن Railway ذخیره نشده — TCP Proxy عمومی ساخته نشد "
-                f"و این لینک از بیرون قابل استفاده نیست. ابتدا از مودال «Bot TCP Proxy» "
-                f"توکن Railway را وارد کنید."
-            )
-            log_activity(
-                "link",
-                f"«{label}» ساخته شد ولی TCP Proxy ندارد (توکن Railway ذخیره نشده) — لینک کار نمی‌کند",
-                "err",
-            )
-
-    if protocol == "shadowsocks":
-        ss_cipher = body.get("ss_cipher") or DEFAULT_CIPHER
-        if ss_cipher not in CIPHERS:
-            ss_cipher = DEFAULT_CIPHER
-        link_data["ss_cipher"] = ss_cipher
-        link_data["ss_password"] = secrets.token_urlsafe(16)
-    
-    async with LINKS_LOCK:
-        LINKS[uid] = link_data
-
-    if sub_id:
-        async with SUBS_LOCK:
-            if sub_id in SUBS:
-                ids = SUBS[sub_id].setdefault("link_ids", [])
-                if uid not in ids:
-                    ids.append(uid)
-
-    asyncio.create_task(save_state())
-    log_activity("link", f"کانفیگ «{label}» ساخته شد", "ok")
-    host = get_host()
-    return {
-        "uuid": uid,
-        **LINKS[uid],
-        "expired": False,
-        "vless_link": generate_share_link(uid, host, remark=f"RVG-{label}", protocol=protocol),
-        "sub_url": f"https://{host}/sub/{uid}",
-    }
+            from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+            import base64 as b64
+            k=X25519PrivateKey.generate(); priv=b64.b64encode(k.private_bytes_raw()).decode(); pub=wg['server_public_key'];
+            d['wireguard_config']=f'[Interface]\\nPrivateKey = {priv}\\nAddress = {wg["address"]}\\nDNS = {wg["dns"]}\\nMTU = {wg["mtu"]}\\n\\n[Peer]\\nPublicKey = {pub}\\nAllowedIPs = 0.0.0.0/0, ::/0\\nEndpoint = {wg["endpoint"]}'
+        except Exception: raise HTTPException(500,'ساخت کلید WireGuard ناموفق بود')
+    async with LINKS_LOCK: LINKS[uid]=d
+    async with SUBS_LOCK: SUBS[sub_id].setdefault('link_ids',[]).append(uid)
+    await save_state()
+    if protocol!='mtproto': asyncio.create_task(_restart_xray())
+    if not defer_public and protocol not in ('mtproto','wireguard') and not ('-ws' in protocol or '-xhttp-' in protocol) and not d.get('public_host') and bottokentcpproxy.has_saved_token():
+        asyncio.create_task(_auto_public_tcp(uid,label))
+    host=get_host(); link=generate_share_link(uid,host,remark=f'RAV-{label}',protocol=protocol)
+    return {'uuid':uid,**d,'vless_link':link,'sub_url':f'https://{host}/sub-group/{SUBS[sub_id]["uuid_key"]}','runtime_ready': protocol in ('mtproto','wireguard') or (d.get('public_port') is not None or ('-ws' in protocol or '-xhttp-' in protocol))}
 
 @app.post("/api/links")
 async def create_link(request: Request, _=Depends(require_auth)):
     body = await request.json()
     return await _create_link_core(body)
+
+# ── One-click full inbound bundle ────────────────────────────────────────────
+# Creates one real config for every main non-WireGuard inbound family supported
+# by RAV and puts all of them into the same single subscription.  We require
+# the public TCP proxy capability up front because TCP/gRPC/SS-TCP/MTProto need
+# a public raw-TCP endpoint; this prevents a half-created bundle full of dead
+# links. WS/XHTTP stay on the normal HTTPS gateway and need no extra proxy.
+MAIN_INBOUND_BUNDLE = tuple(p for p in PROTOCOLS if p != "wireguard")
+
+@app.post("/api/rav/inbounds/all")
+async def create_all_main_inbounds(request: Request, _=Depends(require_auth)):
+    body = await request.json() if request.headers.get('content-type','').startswith('application/json') else {}
+    if not bottokentcpproxy.has_saved_token():
+        raise HTTPException(400, "برای ساخت Bundle کامل، Public TCP Proxy Token لازم است؛ بدون آن TCP/gRPC/Shadowsocks-TCP/MTProto لینک عمومی واقعی ندارند.")
+    await ensure_rav_single_sub()
+    batch_name=str(body.get('name') or 'RAV Full Inbound Bundle').strip()[:50]
+    created=[]
+    created_uids=[]
+    try:
+        for index, protocol in enumerate(MAIN_INBOUND_BUNDLE, 1):
+            payload={
+                'protocol': protocol,
+                'label': f'{batch_name} · {index:02d} · {protocol}',
+                'host': str(body.get('host') or get_host()).strip(),
+                'sni': str(body.get('sni') or body.get('host') or get_host()).strip(),
+                'alpn': ('h2' if protocol.endswith('-grpc') else str(body.get('alpn') or 'h2,http/1.1')),
+                'fingerprint': str(body.get('fingerprint') or 'chrome'),
+                'xhttp_mode': 'stream-up',
+                'xPaddingBytes': '100-1000',
+                'scMaxEachPostBytes': '1000000',
+                'scMaxBufferedPosts': 30,
+                'scStreamUpServerSecs': '20-80',
+                'ws_path': f'/rav-ws/{protocol.replace("/","-")}',
+                'xhttp_path': f'/rav-xhttp/{protocol.replace("/","-")}',
+                'grpc_service': f'rav-{protocol.replace("-","-")[:32]}',
+                'ss_cipher': 'aes-256-gcm',
+                'limit_value': 0, 'expires_days': 0, 'ip_limit': 0, 'speed_limit_value': 0,
+                '_defer_public': True,
+            }
+            result=await _create_link_core(payload)
+            uid=result['uuid']
+            created_uids.append(uid)
+            # TCP-facing variants get their own public raw-TCP proxy.
+            if protocol == 'mtproto':
+                async with LINKS_LOCK: inst_port=LINKS[uid].get('mtproto_port')
+                if not inst_port: raise HTTPException(500, f'MTProto runtime برای {protocol} آماده نشد')
+                await _attach_mtproto_public_proxy(uid, int(inst_port), payload['label'])
+            elif '-ws' not in protocol and '-xhttp-' not in protocol:
+                await _auto_public_tcp(uid, payload['label'])
+            async with LINKS_LOCK:
+                final=dict(LINKS[uid])
+            if protocol != 'mtproto' and not final.get('public_host'):
+                raise HTTPException(502, f'Public endpoint برای {protocol} ساخته نشد')
+            if protocol == 'mtproto' and not final.get('mtproto_public_host'):
+                raise HTTPException(502, 'Public MTProto endpoint ساخته نشد')
+            created.append({
+                'uuid':uid, 'protocol':protocol,
+                'label':final.get('label'),
+                'link':generate_share_link(uid,get_host(),remark=f"RAV-{final.get('label','')}",protocol=protocol),
+                'runtime_ready':True,
+            })
+        await save_state()
+        await _restart_xray()
+        sid=await ensure_rav_single_sub()
+        async with SUBS_LOCK: sub=dict(SUBS[sid])
+        host=get_host()
+        sub.update({'sub_id':sid,'sub_url':f'https://{host}/sub-group/{sub["uuid_key"]}','public_url':f'https://{host}/p/{sub["uuid_key"]}'})
+        log_activity('bundle',f'Full inbound bundle ساخته شد: {len(created)} نوع اصلی در یک Subscription','ok')
+        return {'ok':True,'count':len(created),'protocols':list(MAIN_INBOUND_BUNDLE),'created':created,'sub':sub}
+    except Exception:
+        # Atomic bundle semantics: if one inbound cannot become runtime-ready,
+        # remove every link already created by this bundle so the single
+        # subscription never contains a partial/dead bundle.
+        for uid in reversed(created_uids):
+            try:
+                await delete_link(uid, None)
+            except Exception:
+                async with LINKS_LOCK:
+                    if uid in LINKS: LINKS[uid]['active']=False
+        await save_state()
+        raise
 
 @app.post("/api/node/links")
 async def node_create_link(request: Request, key_id: str = Depends(require_node_key)):
@@ -1768,6 +1959,23 @@ async def update_link(uid: str, request: Request, _=Depends(require_auth)):
             link["mtproto_public_pending"] = False
         if "note" in body:
             link["note"] = str(body["note"])[:200]
+        for k in ("host","sni","public_host","ws_path","xhttp_path","xhttp_mode","grpc_service","xPaddingBytes","scMaxEachPostBytes","scStreamUpServerSecs","security"):
+            if k in body:
+                link[k] = str(body.get(k) or "").strip()[:300]
+        if "scMaxBufferedPosts" in body:
+            try: link["scMaxBufferedPosts"] = max(1,min(1000,int(body.get("scMaxBufferedPosts") or 30)))
+            except: pass
+        if "public_port" in body:
+            try: link["public_port"] = int(body.get("public_port") or 0) or None
+            except: link["public_port"] = None
+        if "alpn" in body:
+            link["alpn"] = str(body.get("alpn") or "h2,http/1.1")[:100]
+        if "fingerprint" in body:
+            link["fingerprint"] = str(body.get("fingerprint") or "chrome")[:30]
+        if "ss_cipher" in body and link.get("protocol","").startswith("shadowsocks"):
+            link["ss_cipher"] = str(body.get("ss_cipher") or link.get("ss_cipher","aes-256-gcm"))
+        if "reality" in body and isinstance(body["reality"],dict):
+            r=dict(link.get("reality") or {}); r.update({k:str(v) for k,v in body["reality"].items() if k in ("sni","dest","spiderx","short_id","public_key","private_key")}); r["server_names"]=[x.strip() for x in str(body["reality"].get("server_names",r.get("sni","www.cloudflare.com"))).split(",") if x.strip()]; link["reality"]=r
         if "reset_usage" in body and body["reset_usage"]:
             link["used_bytes"] = 0
             log_activity("link", f"مصرف کانفیگ «{label}» ریست شد", "info")
@@ -1846,6 +2054,7 @@ async def update_link(uid: str, request: Request, _=Depends(require_auth)):
                 raise HTTPException(status_code=502, detail=f"روشن کردن پروکسی تلگرام ناموفق بود: {exc}")
 
     asyncio.create_task(save_state())
+    asyncio.create_task(_restart_xray())
     return {"ok": True}
     
 # ===== Endpoint جدید برای به‌روزرسانی ad_tag =====
@@ -1882,6 +2091,12 @@ async def get_ad_tag_status(uid: str, _=Depends(require_auth)):
             "ad_tag": link.get("ad_tag"),
         }
 
+@app.get("/api/links/{uid}/raw")
+async def raw_link(uid: str, _=Depends(require_auth)):
+    async with LINKS_LOCK: d=dict(LINKS.get(uid) or {})
+    if not d: raise HTTPException(404,"link not found")
+    return {"uuid":uid,"config":generate_share_link(uid,get_host(),remark=f"RAV-{d.get('label','Config')}",protocol=d.get('protocol',DEFAULT_PROTOCOL)),"data":d}
+
 @app.delete("/api/links/{uid}")
 async def delete_link(uid: str, _=Depends(require_auth)):
     async with LINKS_LOCK:
@@ -1891,7 +2106,11 @@ async def delete_link(uid: str, _=Depends(require_auth)):
         sub_id = LINKS[uid].get("sub_id")
         proto = LINKS[uid].get("protocol")
         proxy_id = LINKS[uid].get("mtproto_proxy_id")
+        public_proxy_id = LINKS[uid].get("public_proxy_id")
         del LINKS[uid]
+    if public_proxy_id:
+        try: await bottokentcpproxy.delete_public_proxy(public_proxy_id)
+        except Exception: pass
     if proto == "mtproto":
         await mtproto.stop_instance(uid)
         if proxy_id:
@@ -2789,7 +3008,7 @@ async def login_page(request: Request):
 async def dashboard(request: Request):
     if not await is_valid_session(request.cookies.get(SESSION_COOKIE)):
         return RedirectResponse(url="/login")
-    await ensure_default_link()
+    await ensure_rav_single_sub()
     return HTMLResponse(content=DASHBOARD_HTML)
 
 @app.get("/test-ws", response_class=HTMLResponse)

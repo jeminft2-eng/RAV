@@ -50,6 +50,7 @@ MAX_BACKOFF = 15.0
 
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
 TOKEN_FILE = DATA_DIR / ".bot_tcp_proxy_token"
+CONFIG_FILE = DATA_DIR / ".railway_tcp_config.json"
 
 MUTATION_CREATE = """
 mutation TcpProxyCreate($environmentId: String!, $serviceId: String!, $applicationPort: Int!) {
@@ -144,13 +145,33 @@ def clear_token():
         pass
 
 
+def load_railway_config() -> dict:
+    try:
+        if CONFIG_FILE.exists():
+            import json
+            d=json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+            return d if isinstance(d,dict) else {}
+    except Exception as exc:
+        logger.warning(f"Railway config read failed: {exc}")
+    return {}
+
+def save_railway_config(service_id: str = "", environment_id: str = ""):
+    import json
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    d=load_railway_config()
+    if service_id: d["service_id"]=service_id.strip()
+    if environment_id: d["environment_id"]=environment_id.strip()
+    CONFIG_FILE.write_text(json.dumps(d), encoding="utf-8")
+    try: os.chmod(CONFIG_FILE, 0o600)
+    except Exception: pass
+
 def get_service_context() -> tuple[str, str]:
-    service_id = os.environ.get("RAILWAY_SERVICE_ID")
-    environment_id = os.environ.get("RAILWAY_ENVIRONMENT_ID")
+    saved=load_railway_config()
+    service_id=(saved.get("service_id") or os.environ.get("RAILWAY_SERVICE_ID") or "").strip()
+    environment_id=(saved.get("environment_id") or os.environ.get("RAILWAY_ENVIRONMENT_ID") or "").strip()
     if not service_id or not environment_id:
         raise RuntimeError(
-            "RAILWAY_SERVICE_ID / RAILWAY_ENVIRONMENT_ID پیدا نشد — "
-            "این قابلیت فقط وقتی پنل روی خودِ Railway دیپلوی شده باشه کار می‌کند."
+            "Railway Service ID و Environment ID تنظیم نشده‌اند. از RAV → Railway TCP تنظیمات را کامل کنید."
         )
     return service_id, environment_id
 
